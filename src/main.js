@@ -1,6 +1,7 @@
 import './style.css'
 import { BUILT_IN_SAYINGS, pick } from './sayings.js'
 import { pipSVG, showPip, isPipShowing } from './pip.js'
+import { remindersSectionHTML, initReminders, getMyReminders } from './reminders.js'
 
 const TAGLINE =
   'Reminders that surprise you: no schedule, no robotic alerts, just the sayings and goals you care about, delivered by a cheeky little character at random.'
@@ -42,6 +43,8 @@ app.innerHTML = `
     <p id="wake-status" class="hint" aria-live="polite" hidden></p>
   </section>
 
+  ${remindersSectionHTML()}
+
   <section id="toast" class="toast" role="status" aria-live="polite" hidden></section>
 `
 
@@ -49,8 +52,8 @@ const LOVED_KEY = 'nudge.loved'
 const loved = new Set(JSON.parse(localStorage.getItem(LOVED_KEY) || '[]'))
 let lastId = null
 
-export function allReminders() {
-  return BUILT_IN_SAYINGS
+function allReminders() {
+  return [...BUILT_IN_SAYINGS, ...getMyReminders()]
 }
 
 function randomReminder() {
@@ -62,7 +65,7 @@ function randomReminder() {
 }
 
 let toastTimer
-export function toast(msg) {
+function toast(msg) {
   const el = document.querySelector('#toast')
   el.textContent = msg
   el.hidden = false
@@ -70,7 +73,7 @@ export function toast(msg) {
   toastTimer = setTimeout(() => (el.hidden = true), 2800)
 }
 
-export function popReminder(opts = {}) {
+function popReminder(opts = {}) {
   showPip(randomReminder(), {
     onLove: (r) => {
       loved.add(r.id)
@@ -220,3 +223,5 @@ if (!('wakeLock' in navigator)) {
     if (document.visibilityState === 'visible' && wakeInput.checked && !wakeLock) acquireWakeLock()
   })
 }
+
+initReminders({ toast })
