@@ -306,3 +306,21 @@ body {
 .builtins summary::-webkit-details-marker { display: none; }
 .builtins summary::before { content: '▸'; margin-right: 8px; transition: transform 0.2s; }
 .builtins[open] summary::before { transform: rotate(90deg); }
+
+/* ---------- Install banner ---------- */
+.install-banner { position: relative; background: linear-gradient(135deg, #fff 0%, #fff3e6 100%); }
+.install-banner h2 { font-size: 1.1rem; margin-bottom: 2px; }
+.install-row { display: flex; align-items: center; gap: 14px; padding-right: 32px; }
+.install-icon { border-radius: 14px; image-rendering: pixelated; flex: none; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); }
+.icon-btn {
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.install-close { position: absolute; top: 6px; right: 6px; }

@@ -1,6 +1,7 @@
 import './style.css'
 import { BUILT_IN_SAYINGS, pick } from './sayings.js'
 import { pipSVG, showPip, isPipShowing } from './pip.js'
+import { installBannerHTML, initInstallBanner } from './install.js'
 import { remindersSectionHTML, initReminders, getMyReminders } from './reminders.js'
 
 const TAGLINE =
@@ -18,6 +19,8 @@ app.innerHTML = `
     <button type="button" id="try-btn" class="btn btn-primary btn-big">✨ Try it now</button>
     <p id="try-status" class="hint" aria-live="polite">Pip will pop in within 5 seconds.</p>
   </section>
+
+  ${installBannerHTML()}
 
   <section class="card" aria-labelledby="nudge-title">
     <h2 id="nudge-title">Start Nudging</h2>
@@ -225,6 +228,7 @@ if (!('wakeLock' in navigator)) {
 }
 
 initReminders({ toast })
+initInstallBanner()
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
