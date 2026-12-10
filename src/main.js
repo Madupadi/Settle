@@ -61,7 +61,7 @@ const loved = new Set(JSON.parse(localStorage.getItem(LOVED_KEY) || '[]'))
 let lastId = null
 
 function allReminders() {
-  return [...BUILT_IN_SAYINGS, ...getMyReminders()]
+  return [...BUILT_IN_SAYINGS, ...getMyReminders().filter((r) => !r.paused)]
 }
 
 function randomReminder() {
