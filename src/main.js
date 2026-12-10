@@ -18,6 +18,30 @@ app.innerHTML = `
     <p id="try-status" class="hint" aria-live="polite">Pip will pop in within 5 seconds.</p>
   </section>
 
+  <section class="card" aria-labelledby="nudge-title">
+    <h2 id="nudge-title">Start Nudging</h2>
+    <p class="hint left">While Nudge is open, Pip pops in at random times with one of your reminders.</p>
+    <div class="range-row" id="range-row">
+      <label class="field">Min gap (minutes)
+        <input type="number" id="min-gap" inputmode="numeric" min="1" max="720" step="1" />
+      </label>
+      <label class="field">Max gap (minutes)
+        <input type="number" id="max-gap" inputmode="numeric" min="1" max="720" step="1" />
+      </label>
+    </div>
+    <label class="switch-row">
+      <input type="checkbox" id="demo-speed" class="switch" />
+      <span>Demo speed <small>(every 15–45 seconds)</small></span>
+    </label>
+    <button type="button" id="nudge-btn" class="btn btn-secondary btn-big">▶ Start Nudging</button>
+    <p id="nudge-status" class="hint" aria-live="polite"></p>
+    <label class="switch-row">
+      <input type="checkbox" id="wake-lock" class="switch" />
+      <span>Keep screen on <small>(so Pip keeps appearing)</small></span>
+    </label>
+    <p id="wake-status" class="hint" aria-live="polite" hidden></p>
+  </section>
+
   <section id="toast" class="toast" role="status" aria-live="polite" hidden></section>
 `
 
@@ -71,3 +95,128 @@ tryBtn.addEventListener('click', () => {
     popReminder()
   }, 1500 + Math.random() * 3000)
 })
+
+// ---------- Start Nudging ----------
+const SETTINGS_KEY = 'nudge.settings'
+const settings = { min: 5, max: 30, demo: false, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }
+const minInput = document.querySelector('#min-gap')
+const maxInput = document.querySelector('#max-gap')
+const demoInput = document.querySelector('#demo-speed')
+const rangeRow = document.querySelector('#range-row')
+const nudgeBtn = document.querySelector('#nudge-btn')
+const nudgeStatus = document.querySelector('#nudge-status')
+
+minInput.value = settings.min
+maxInput.value = settings.max
+demoInput.checked = settings.demo
+
+function readSettings() {
+  let min = Math.max(1, Math.round(Number(minInput.value) || 5))
+  let max = Math.max(1, Math.round(Number(maxInput.value) || 30))
+  if (min > max) [min, max] = [max, min]
+  minInput.value = min
+  maxInput.value = max
+  settings.min = min
+  settings.max = max
+  settings.demo = demoInput.checked
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+  rangeRow.classList.toggle('disabled', settings.demo)
+  minInput.disabled = maxInput.disabled = settings.demo
+}
+
+function gapRangeMs() {
+  return settings.demo ? [15000, 45000] : [settings.min * 60000, settings.max * 60000]
+}
+
+function describeRange() {
+  return settings.demo ? '15–45 seconds' : `${settings.min}–${settings.max} minutes`
+}
+
+let nudging = false
+let nudgeTimer = null
+
+function scheduleNext() {
+  clearTimeout(nudgeTimer)
+  if (!nudging) return
+  const [lo, hi] = gapRangeMs()
+  nudgeTimer = setTimeout(fireNudge, lo + Math.random() * (hi - lo))
+}
+
+function fireNudge() {
+  if (!nudging) return
+  if (isPipShowing()) {
+    nudgeTimer = setTimeout(fireNudge, 3000)
+    return
+  }
+  popReminder({ onClose: scheduleNext })
+}
+
+function renderNudging() {
+  nudgeBtn.textContent = nudging ? '⏸ Stop Nudging' : '▶ Start Nudging'
+  nudgeBtn.classList.toggle('btn-ghost', nudging)
+  nudgeBtn.classList.toggle('btn-secondary', !nudging)
+  nudgeStatus.textContent = nudging
+    ? `Nudging is on 👀 Pip will pop in at a random moment every ${describeRange()}. Keep this tab open.`
+    : 'Pick a gap, then let Pip surprise you.'
+}
+
+function onSettingsChange() {
+  readSettings()
+  if (nudging) scheduleNext()
+  renderNudging()
+}
+minInput.addEventListener('change', onSettingsChange)
+maxInput.addEventListener('change', onSettingsChange)
+demoInput.addEventListener('change', onSettingsChange)
+
+nudgeBtn.addEventListener('click', () => {
+  readSettings()
+  nudging = !nudging
+  if (nudging) scheduleNext()
+  else clearTimeout(nudgeTimer)
+  renderNudging()
+})
+
+readSettings()
+renderNudging()
+
+// ---------- Keep screen on (Screen Wake Lock API) ----------
+const wakeInput = document.querySelector('#wake-lock')
+const wakeStatus = document.querySelector('#wake-status')
+let wakeLock = null
+
+function setWakeStatus(msg) {
+  wakeStatus.hidden = !msg
+  wakeStatus.textContent = msg || ''
+}
+
+async function acquireWakeLock() {
+  try {
+    wakeLock = await navigator.wakeLock.request('screen')
+    wakeLock.addEventListener('release', () => {
+      wakeLock = null
+    })
+    setWakeStatus('☀️ Screen will stay on while Nudge is open.')
+  } catch (err) {
+    wakeInput.checked = false
+    setWakeStatus(`Couldn't keep the screen on: ${err.message}`)
+  }
+}
+
+if (!('wakeLock' in navigator)) {
+  wakeInput.disabled = true
+  setWakeStatus('Keep screen on isn’t supported in this browser.')
+} else {
+  wakeInput.addEventListener('change', async () => {
+    if (wakeInput.checked) {
+      await acquireWakeLock()
+    } else {
+      await wakeLock?.release()
+      wakeLock = null
+      setWakeStatus('')
+    }
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && wakeInput.checked && !wakeLock) acquireWakeLock()
+  })
+}
