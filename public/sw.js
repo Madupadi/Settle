@@ -1,5 +1,5 @@
 // Nudge service worker: fast repeat loads + offline use with the built-in sayings.
-const VERSION = 'nudge-v1'
+const VERSION = 'nudge-v2'
 const CORE = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png']
 
 async function precache() {

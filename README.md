@@ -2,13 +2,16 @@
 
 Reminders that surprise you: no schedule, no robotic alerts, just the sayings and goals you care about, delivered by a cheeky little character at random.
 
-Pip, a round blob drawn in inline SVG, pops in from a random edge of the screen with a reminder. Tap anywhere to dismiss.
+Live: https://nudge-gold.vercel.app
 
 ## Features
-- **Try it now**: Pip appears within 5 seconds, no login needed.
-- **Start Nudging**: random gap between a min and max you choose (default 5–30 min), plus **Demo speed** (15–45 s).
-- **Keep screen on**: uses the Screen Wake Lock API.
-- **15 built-in sayings**, plus your own reminders (add / edit / delete) saved in Supabase after email sign-in.
+- **Try it now**: a pixel character pops in within 5 seconds with a built-in saying. No login needed.
+- **Pixel pals**: Pip, Mochi, Sprout and Bolt, drawn in code. They hop in from a random edge with step-based animation, land at a random spot, and type the reminder letter by letter in a pixel font. Optional blip sound (off by default).
+- **Dismiss**: tap the character (pixel poof + goodbye line) or the small ✕. It never blocks the app; after ~10s ignored it wiggles and pokes once.
+- **Your reminders** (sign-in needed only when saving): text, kind, character or random, frequency (a few times a day, once a day, once a week, chosen days), allowed time window and optional quiet hours. Edit, pause, delete, and see when each was last shown.
+- **Scheduling** (device local time): on open, due reminders show longest-waiting first, 3 seconds apart, one character at a time. While open, each reminder pops at a random time inside its rules, never in quiet hours, at most as often as its schedule, and not within 2 minutes of a dismissal.
+- **Start Nudging**: built-in sayings at a random gap (default 5–30 min). Demo speed (15–45 s) also mixes in your active reminders.
+- **Keep screen on** (Screen Wake Lock) and an installable **PWA** that works offline for built-in sayings.
 
 ## Stack
 Vite + vanilla JS, Supabase (Database + Auth), deployed on Vercel.
@@ -20,7 +23,7 @@ npm run dev
 ```
 
 ## Supabase setup
-Run [`supabase/schema.sql`](supabase/schema.sql) once in the Supabase SQL Editor. It creates the `reminders` table (`id, created_at, user_id, text, category`) with Row Level Security so each user can only read and change their own rows.
+Run [`supabase/schema.sql`](supabase/schema.sql) once in the Supabase SQL Editor. It creates the `reminders` table (`id, created_at, user_id, text, category`, plus scheduling columns `character, frequency, days, window_start, window_end, quiet_start, quiet_end, paused, last_shown_at, next_due_at`) with Row Level Security so each user can only read and change their own rows.
 
 The app only uses the **public publishable key** (see `.env.example`). Never put the secret key in this app.
 
