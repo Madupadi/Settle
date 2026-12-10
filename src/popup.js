@@ -10,6 +10,12 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 const rand = (lo, hi) => lo + Math.random() * Math.max(0, hi - lo)
 
 let active = null
+let lastKey = null
+const DISMISS_KEY = 'nudge.lastDismissAt'
+
+export const reminderKey = (r) => r.id ?? r.text
+export const lastShownKey = () => lastKey
+export const msSinceDismiss = () => Date.now() - Number(localStorage.getItem(DISMISS_KEY) || 0)
 
 export function isPipShowing() {
   return active !== null
@@ -170,6 +176,8 @@ export function showPip(reminder, { onLove, onNotNow, onDismiss, onClose } = {})
   function dismiss(reason) {
     if (!active || active.leaving) return
     active.leaving = true
+    lastKey = reminderKey(reminder)
+    localStorage.setItem(DISMISS_KEY, String(Date.now()))
     timers.forEach(clearTimeout)
     clearInterval(exprTimer)
     document.removeEventListener('keydown', keyHandler)

@@ -95,7 +95,8 @@ export function isDue(r, now = new Date()) {
 export function describeSchedule(r) {
   const freq = r.frequency === 'days' ? (r.days || []).map((d) => DAY_NAMES[d]).join(', ') || 'No days' : FREQUENCIES[r.frequency]
   const hhmm = (t) => String(t || '').slice(0, 5)
-  let s = `${freq} · ${hhmm(r.window_start)}–${hhmm(r.window_end)}`
+  const allDay = hhmm(r.window_start) === hhmm(r.window_end)
+  let s = `${freq} · ${allDay ? 'any time' : `${hhmm(r.window_start)}–${hhmm(r.window_end)}`}`
   if (r.quiet_start && r.quiet_end) s += ` · quiet ${hhmm(r.quiet_start)}–${hhmm(r.quiet_end)}`
   return s
 }

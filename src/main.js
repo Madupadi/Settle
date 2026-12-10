@@ -2,11 +2,12 @@ import '@fontsource/vt323'
 import '@fontsource/press-start-2p'
 import './style.css'
 import { BUILT_IN_SAYINGS, pick } from './sayings.js'
-import { showPip, isPipShowing } from './popup.js'
+import { showPip, isPipShowing, lastShownKey, reminderKey, msSinceDismiss } from './popup.js'
+import { initScheduler, COOLDOWN_MS } from './scheduler.js'
 import { spriteSVG } from './characters.js'
 import { isSoundOn, setSound, unlockAudio } from './sound.js'
 import { installBannerHTML, initInstallBanner } from './install.js'
-import { remindersSectionHTML, initReminders, getMyReminders } from './reminders.js'
+import { remindersSectionHTML, initReminders, getMyReminders, markShown } from './reminders.js'
 
 const TAGLINE =
   'Reminders that surprise you: no schedule, no robotic alerts, just the sayings and goals you care about, delivered by a cheeky little character at random.'
@@ -58,18 +59,15 @@ app.innerHTML = `
 
 const LOVED_KEY = 'nudge.loved'
 const loved = new Set(JSON.parse(localStorage.getItem(LOVED_KEY) || '[]'))
-let lastId = null
-
-function allReminders() {
-  return [...BUILT_IN_SAYINGS, ...getMyReminders().filter((r) => !r.paused)]
+// Personal reminders follow their own schedule; only Demo speed mixes active ones in early.
+function reminderPool(includePersonal) {
+  return [...BUILT_IN_SAYINGS, ...(includePersonal ? getMyReminders().filter((r) => !r.paused) : [])]
 }
 
-function randomReminder() {
-  const pool = allReminders().flatMap((r) => (loved.has(r.id) ? [r, r] : [r]))
-  const choices = pool.length > 1 ? pool.filter((r) => r.id !== lastId) : pool
-  const r = pick(choices)
-  lastId = r.id
-  return r
+function randomReminder(includePersonal = false) {
+  const pool = reminderPool(includePersonal).flatMap((r) => (loved.has(r.id) ? [r, r] : [r]))
+  const choices = pool.length > 1 ? pool.filter((r) => reminderKey(r) !== lastShownKey()) : pool
+  return pick(choices)
 }
 
 let toastTimer
@@ -81,8 +79,9 @@ function toast(msg) {
   toastTimer = setTimeout(() => (el.hidden = true), 2800)
 }
 
-function popReminder(opts = {}) {
-  return showPip(randomReminder(), {
+function popReminder(opts = {}, includePersonal = false) {
+  return showPip(randomReminder(includePersonal), {
+    onDismiss: (r) => !r.builtIn && markShown(r.id),
     onLove: (r) => {
       loved.add(r.id)
       localStorage.setItem(LOVED_KEY, JSON.stringify([...loved]))
@@ -159,7 +158,12 @@ function fireNudge() {
     nudgeTimer = setTimeout(fireNudge, 3000)
     return
   }
-  popReminder({ onClose: scheduleNext })
+  const wait = settings.demo ? 0 : COOLDOWN_MS - msSinceDismiss()
+  if (wait > 0) {
+    nudgeTimer = setTimeout(fireNudge, wait)
+    return
+  }
+  popReminder({ onClose: scheduleNext }, settings.demo)
 }
 
 function renderNudging() {
@@ -233,6 +237,7 @@ if (!('wakeLock' in navigator)) {
 }
 
 initReminders({ toast })
+initScheduler()
 initInstallBanner()
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
