@@ -13,6 +13,8 @@
     "vite": "^5.4.21"
   },
   "dependencies": {
+    "@fontsource/press-start-2p": "^5.3.1",
+    "@fontsource/vt323": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0"
   },
   "private": true,

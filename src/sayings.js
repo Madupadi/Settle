@@ -34,3 +34,5 @@ export const PIP_POKES = ['Psst. Still here.', 'Ahem. *poke*', 'Hellooo? Tap me 
 export function pick(list) {
   return list[Math.floor(Math.random() * list.length)]
 }
+
+export const GOODBYES = ['See you later!', 'Bye for now!', 'Poof! Catch you later.', 'Okay, okay, I’m going!']

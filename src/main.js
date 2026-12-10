@@ -1,6 +1,10 @@
+import '@fontsource/vt323'
+import '@fontsource/press-start-2p'
 import './style.css'
 import { BUILT_IN_SAYINGS, pick } from './sayings.js'
-import { pipSVG, showPip, isPipShowing } from './pip.js'
+import { showPip, isPipShowing } from './popup.js'
+import { spriteSVG } from './characters.js'
+import { isSoundOn, setSound, unlockAudio } from './sound.js'
 import { installBannerHTML, initInstallBanner } from './install.js'
 import { remindersSectionHTML, initReminders, getMyReminders } from './reminders.js'
 
@@ -10,14 +14,15 @@ const TAGLINE =
 const app = document.querySelector('#app')
 app.innerHTML = `
   <header class="hero">
-    <div class="hero-pip" aria-hidden="true">${pipSVG('happy')}</div>
+    <button type="button" id="sound-btn" class="sound-toggle" aria-pressed="false"></button>
+    <div class="hero-pip" aria-hidden="true">${spriteSVG('pip', 'happy')}</div>
     <h1>Nudge</h1>
     <p class="tagline">${TAGLINE}</p>
   </header>
 
   <section class="card">
     <button type="button" id="try-btn" class="btn btn-primary btn-big">✨ Try it now</button>
-    <p id="try-status" class="hint" aria-live="polite">Pip will pop in within 5 seconds.</p>
+    <p id="try-status" class="hint" aria-live="polite">A pixel pal will pop in within 5 seconds.</p>
   </section>
 
   ${installBannerHTML()}
@@ -77,7 +82,7 @@ function toast(msg) {
 }
 
 function popReminder(opts = {}) {
-  showPip(randomReminder(), {
+  return showPip(randomReminder(), {
     onLove: (r) => {
       loved.add(r.id)
       localStorage.setItem(LOVED_KEY, JSON.stringify([...loved]))
@@ -97,7 +102,7 @@ tryBtn.addEventListener('click', () => {
   tryTimer = setTimeout(() => {
     tryTimer = null
     tryBtn.disabled = false
-    tryStatus.textContent = 'Pip will pop in within 5 seconds.'
+    tryStatus.textContent = 'A pixel pal will pop in within 5 seconds.'
     popReminder()
   }, 1500 + Math.random() * 3000)
 })
@@ -235,3 +240,15 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('Service worker failed', err))
   })
 }
+
+const soundBtn = document.querySelector('#sound-btn')
+function renderSound() {
+  soundBtn.textContent = isSoundOn() ? '🔊 Sound on' : '🔇 Sound off'
+  soundBtn.setAttribute('aria-pressed', String(isSoundOn()))
+}
+soundBtn.addEventListener('click', () => {
+  setSound(!isSoundOn())
+  renderSound()
+})
+document.addEventListener('pointerdown', () => isSoundOn() && unlockAudio(), { once: true })
+renderSound()
