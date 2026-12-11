@@ -74,6 +74,20 @@ fun App() {
         item { Header() }
         item { key(tick) { Permissions() } }
         item {
+            OutlinedButton(
+                onClick = {
+                    val ok = Delivery.tryNow(context)
+                    android.widget.Toast.makeText(
+                        context,
+                        if (ok) "Go to your home screen — a pal pops up in 5 seconds!" else "Allow \"Pop up over your home screen\" first.",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) { Text("Try it now", fontFamily = Pixel, fontSize = 26.sp, color = Ink) }
+        }
+        item {
             Button(
                 onClick = { editing = Reminder() },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
