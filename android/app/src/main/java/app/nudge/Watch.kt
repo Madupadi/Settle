@@ -22,13 +22,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 
-/** User choices that aren't part of a note. */
-object Options {
-    private const val LOCK_SCREEN = "lockScreen"
-    fun lockScreen(c: Context) = ReminderStore.prefs(c).getBoolean(LOCK_SCREEN, false)
-    fun setLockScreen(c: Context, on: Boolean) = ReminderStore.prefs(c).edit().putBoolean(LOCK_SCREEN, on).apply()
-}
-
 /**
  * Keeps an eye out for good moments to pop up a due note: right after the phone is unlocked, and
  * (with Usage access) whenever the person lands back on the home screen after closing an app.
@@ -88,7 +81,7 @@ object Watch {
         main.post(object : Runnable {
             override fun run() {
                 val app = c.applicationContext
-                if (Popper.isShowing() || LockNoteActivity.showing || !Delivery.screenFree(app) || !Delivery.hasWaiting(app)) {
+                if (Popper.isShowing() || !Delivery.screenFree(app) || !Delivery.hasWaiting(app)) {
                     polling = false
                     return
                 }

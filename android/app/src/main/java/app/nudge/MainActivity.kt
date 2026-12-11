@@ -247,11 +247,6 @@ private fun Setup() {
 private fun SettingsSheet() {
     val context = LocalContext.current
     val current = LocalPalette.current
-    var lockScreen by remember { mutableStateOf(Options.lockScreen(context)) }
-    val notif = Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    val fsi = Build.VERSION.SDK_INT < 34 ||
-        context.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Colour", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -272,21 +267,6 @@ private fun SettingsSheet() {
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Show on the lock screen", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Ink)
-                Text("Off: notes wait until you unlock", fontSize = 13.sp, color = Muted)
-            }
-            Switch(checked = lockScreen, onCheckedChange = { lockScreen = it; Options.setLockScreen(context, it) })
-        }
-        if (lockScreen && !notif) PermRow("Notifications", "Allow") {
-            (context as? ComponentActivity)?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
-        if (lockScreen && !fsi && Build.VERSION.SDK_INT >= 34) PermRow("Full-screen notes", "Allow") {
-            context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")))
-        }
-        Text("Your notes stay on this phone. No account, no internet.", fontSize = 13.sp, color = Muted)
     }
 }
 

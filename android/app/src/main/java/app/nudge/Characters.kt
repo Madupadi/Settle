@@ -89,15 +89,27 @@ object Characters {
         return ch(16) or ch(8) or ch(0)
     }
 
-    /** Animals whose painted body itself moves, not just the light around it. */
-    private val ALIVE = setOf("badger")
+    /**
+     * Where the parts of each painting are, as fractions (u from tail to head, v down): the head starts at [headU] and
+     * reaches down to [headV]; the tail ends at [tailU]; legs start at [legV]; the front legs are right of [frontU].
+     */
+    private class Rig(
+        val headU: Float, val headV: Float, val tailU: Float, val tailV: Float, val legV: Float, val frontU: Float,
+        val torsoU0: Float, val torsoU1: Float, val neck: Boolean = false, val trunk: Boolean = false,
+    )
+    private val RIGS = mapOf(
+        "badger" to Rig(0.72f, 0.55f, 0.22f, 1f, 0.55f, 0.55f, 0.25f, 0.78f),
+        "lion" to Rig(0.6f, 0.5f, 0.15f, 0.8f, 0.6f, 0.55f, 0.3f, 0.55f),
+        "elephant" to Rig(0.56f, 0.4f, 0.12f, 0.75f, 0.6f, 0.52f, 0.2f, 0.55f, trunk = true),
+        "giraffe" to Rig(0.75f, 0.12f, 0.18f, 0.78f, 0.62f, 0.5f, 0.3f, 0.65f, neck = true),
+        "cheetah" to Rig(0.8f, 0.45f, 0.2f, 0.7f, 0.55f, 0.52f, 0.25f, 0.72f),
+    )
     private const val MX = 24
-    private const val MY = 12
+    private const val MY = 16
     private val verts = FloatArray((MX + 1) * (MY + 1) * 2)
 
-    private fun paint(c: Canvas, b: Bitmap, l: Light, mesh: FloatArray?, p: Paint) {
-        if (mesh == null) c.drawBitmap(b, 0f, 0f, p) else c.drawBitmapMesh(b, MX, MY, mesh, 0, null, 0, p)
-    }
+    private fun paint(c: Canvas, b: Bitmap, mesh: FloatArray, p: Paint) =
+        c.drawBitmapMesh(b, MX, MY, mesh, 0, null, 0, p)
 
     private fun smooth(e0: Float, e1: Float, x: Float): Float {
         val f = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f)
@@ -106,9 +118,9 @@ object Characters {
 
     /**
      * Warps the painting with a mesh so the spirit breathes, nods its head, swishes its tail, shifts its weight from
-     * leg to leg and its strands of fur ripple. Positions are fractions of the painting (u from tail to head, v down).
+     * leg to leg and its strands of fur ripple (plus a swaying neck or a swinging trunk and flapping ears).
      */
-    private fun bend(id: String, l: Light, t: Float): FloatArray {
+    private fun bend(r: Rig, l: Light, t: Float): FloatArray {
         val w = l.w.toFloat()
         val h = l.h.toFloat()
         val step = (t / 2.2f) * 2 * PI.toFloat()
@@ -118,20 +130,34 @@ object Characters {
             val v = y / MY.toFloat()
             var dx = 0f
             var dy = 0f
+            val leg = smooth(r.legV, r.legV + 0.4f, v)
             // breathing: the chest and back rise and fall
-            val torso = smooth(0.15f, 0.35f, u) * (1 - smooth(0.7f, 0.85f, u)) * (1 - smooth(0.25f, 0.7f, v))
+            val torso = smooth(r.torsoU0 - 0.1f, r.torsoU0 + 0.1f, u) * (1 - smooth(r.torsoU1 - 0.07f, r.torsoU1 + 0.07f, u)) *
+                (1 - smooth(r.legV - 0.3f, r.legV + 0.1f, v))
             dy -= torso * (0.5f + 0.5f * sin(step * 0.9f)) * 0.014f * h
             // head nods and sniffs, a beat behind the walk
-            val head = smooth(0.72f, 0.92f, u) * (1 - smooth(0.55f, 0.75f, v))
+            val head = smooth(r.headU, r.headU + 0.2f, u) * (1 - smooth(r.headV, r.headV + 0.2f, v))
             dy += head * sin(step - 0.6f) * 0.018f * h
             dx += head * (0.5f + 0.5f * sin(step * 2 + 0.4f)) * 0.008f * w
+            if (r.neck) {
+                // a long neck sways from its base
+                val neck = smooth(0.5f, 0.7f, u) * (1 - smooth(0.1f, 0.5f, v))
+                dx += neck * sin(step * 0.7f - 0.4f) * 0.025f * w
+                dy += neck * sin(step * 0.7f + 1.2f) * 0.008f * h
+            }
+            if (r.trunk) {
+                // the trunk swings, most at its tip; the ears fan
+                val trunk = smooth(0.74f, 0.8f, u) * smooth(0.4f, 0.9f, v)
+                dx += trunk * sin(step * 0.8f + v * 3) * 0.03f * w
+                val ear = smooth(0.48f, 0.56f, u) * (1 - smooth(0.66f, 0.74f, u)) * (1 - smooth(0.35f, 0.55f, v))
+                dx -= ear * (0.5f + 0.5f * sin(step * 1.5f)) * 0.014f * w
+            }
             // tail swishes
-            val tail = 1 - smooth(0.05f, 0.22f, u)
+            val tail = (1 - smooth(r.tailU - 0.17f, r.tailU, u)) * (1 - smooth(r.tailV, r.tailV + 0.15f, v))
             dy += tail * sin(step * 1.3f + u * 6) * 0.04f * h
             dx += tail * sin(step * 1.3f + 1.2f) * 0.01f * w
             // legs: front and back pairs shift weight in turn, feet move most
-            val leg = smooth(0.55f, 0.95f, v)
-            val front = smooth(0.5f, 0.6f, u)
+            val front = smooth(r.frontU - 0.05f, r.frontU + 0.05f, u)
             dx += leg * sin(step + front * PI.toFloat()) * 0.022f * w
             dy -= leg * (0.5f + 0.5f * sin(step + front * PI.toFloat() + 1.57f)) * 0.008f * h
             // strands of light ripple along the body
@@ -160,11 +186,11 @@ object Characters {
         paint.color = argb((if (p.dark) 0.55f else 0.3f) * pulse * strength, p.glow)
         c.drawBitmap(l.aura, l.auraX, l.auraY, paint)
         paint.color = argb(strength, 0xFFFFFF)
-        val mesh = if (who in ALIVE) bend(who, l, t) else null
-        paint(c, body, l, mesh, paint)
+        val mesh = bend(RIGS.getValue(who), l, t)
+        paint(c, body, mesh, paint)
         // the light brightens and fades in slow breaths
         shimmer.alpha = (255 * (if (p.dark) 0.22f else 0.12f) * (0.5f + 0.5f * wave(t, 2.4f, 0.3f)) * strength).toInt()
-        paint(c, body, l, mesh, shimmer)
+        paint(c, body, mesh, shimmer)
 
         // motes of light rising off it
         paint.style = Paint.Style.FILL

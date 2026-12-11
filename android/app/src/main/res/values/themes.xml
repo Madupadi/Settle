@@ -7,9 +7,4 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
-    <style name="Theme.Nudge.Note" parent="android:Theme.Translucent.NoTitleBar">
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:windowAnimationStyle">@null</item>
-    </style>
 </resources>
