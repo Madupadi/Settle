@@ -15,7 +15,7 @@ object Scheduler {
     private const val WINDOW_MS = 10 * 60_000L
 
     private fun effectiveDue(r: Reminder, now: Long): Long? {
-        if (r.paused || r.text.isBlank()) return null
+        if (r.paused || r.archived || r.text.isBlank()) return null
         val due = r.nextDueAt ?: return null
         return if (due > now) due else Schedule.fitIntoWindow(r, now)
     }

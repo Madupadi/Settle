@@ -67,7 +67,7 @@ object Delivery {
     fun tryNow(context: Context, delayMs: Long = 5_000): Boolean {
         val app = context.applicationContext
         if (!Popper.canOverlay(app)) return false
-        val mine = ReminderStore.all(app).filter { !it.paused }
+        val mine = ReminderStore.all(app).filter { !it.paused && !it.archived }
         val text = if (mine.isNotEmpty() && Math.random() < 0.5) mine.random().text else Lines.SAMPLES.random()
         main.postDelayed({ Popper.show(app, text, "random") {} }, delayMs)
         return true

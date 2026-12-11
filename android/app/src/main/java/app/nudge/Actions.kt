@@ -16,6 +16,13 @@ object Actions {
         Scheduler.reschedule(context)
     }
 
+    /** Archived notes are kept but never pop up; restoring picks a fresh random time if the old one has passed. */
+    fun setArchived(context: Context, r: Reminder, archived: Boolean) {
+        val next = if (!archived && (r.nextDueAt ?: 0) < System.currentTimeMillis()) Schedule.nextDueAt(r, first = true) else r.nextDueAt
+        ReminderStore.upsert(context, r.copy(archived = archived, nextDueAt = next))
+        Scheduler.reschedule(context)
+    }
+
     fun delete(context: Context, id: String) {
         ReminderStore.delete(context, id)
         Scheduler.reschedule(context)

@@ -22,6 +22,7 @@ data class Reminder(
     val quietStart: Int? = null,
     val quietEnd: Int? = null,
     val paused: Boolean = false,
+    val archived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val lastShownAt: Long? = null,
     val nextDueAt: Long? = null,
@@ -38,6 +39,7 @@ data class Reminder(
         quietStart?.let { put("quietStart", it) }
         quietEnd?.let { put("quietEnd", it) }
         put("paused", paused)
+        put("archived", archived)
         put("createdAt", createdAt)
         lastShownAt?.let { put("lastShownAt", it) }
         nextDueAt?.let { put("nextDueAt", it) }
@@ -56,6 +58,7 @@ data class Reminder(
             quietStart = if (o.has("quietStart")) o.getInt("quietStart") else null,
             quietEnd = if (o.has("quietEnd")) o.getInt("quietEnd") else null,
             paused = o.optBoolean("paused", false),
+            archived = o.optBoolean("archived", false),
             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
             lastShownAt = if (o.has("lastShownAt")) o.getLong("lastShownAt") else null,
             nextDueAt = if (o.has("nextDueAt")) o.getLong("nextDueAt") else null,

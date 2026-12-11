@@ -58,7 +58,7 @@ object Schedule {
 
     fun isDue(r: Reminder, now: Long = System.currentTimeMillis()): Boolean {
         val due = r.nextDueAt ?: return false
-        return !r.paused && r.text.isNotBlank() && due <= now && allowedAt(r, now)
+        return !r.paused && !r.archived && r.text.isNotBlank() && due <= now && allowedAt(r, now)
     }
 
     fun describe(r: Reminder): String {

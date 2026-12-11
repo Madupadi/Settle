@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -82,12 +83,20 @@ fun App() {
     val context = LocalContext.current
     val reminders by ReminderStore.flow(context).collectAsState()
     var editing by remember { mutableStateOf<Reminder?>(null) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) tick++ }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
+    }
+    val notesRequest by MainActivity.notesRequests.collectAsState()
+    LaunchedEffect(notesRequest) {
+        if (notesRequest > 0) {
+            tab = 1
+            editing = null
+        }
     }
 
     editing?.let { r ->
@@ -96,41 +105,94 @@ fun App() {
         return
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp),
+    Scaffold(
+        containerColor = Cream,
+        bottomBar = {
+            NavigationBar(containerColor = Peach) {
+                NavigationBarItem(
+                    selected = tab == 0, onClick = { tab = 0 },
+                    icon = { PixelSprite("pip", "happy", 26.dp) },
+                    label = { Text("Home", fontFamily = Pixel, fontSize = 18.sp) },
+                )
+                NavigationBarItem(
+                    selected = tab == 1, onClick = { tab = 1 },
+                    icon = { PixelSprite("mochi", "smug", 26.dp) },
+                    label = { Text("My notes", fontFamily = Pixel, fontSize = 18.sp) },
+                )
+            }
+        },
+    ) { inner ->
+        val pad = Modifier.fillMaxSize().padding(inner).padding(horizontal = 18.dp)
+        if (tab == 0) HomeTab(pad, tick, reminders, onNew = { editing = Reminder() }, onNotes = { tab = 1 })
+        else NotesTab(pad, reminders, onNew = { editing = Reminder() }, onEdit = { editing = it })
+    }
+}
+
+@Composable
+private fun NewNoteButton(onNew: () -> kotlin.Unit) = Button(
+    onClick = onNew,
+    modifier = Modifier.fillMaxWidth().height(56.dp),
+    shape = RoundedCornerShape(16.dp),
+) { Text("+ New note", fontFamily = Pixel, fontSize = 26.sp) }
+
+@Composable
+private fun HomeTab(modifier: Modifier, tick: Int, reminders: List<Reminder>, onNew: () -> kotlin.Unit, onNotes: () -> kotlin.Unit) {
+    val context = LocalContext.current
+    val active = reminders.count { !it.archived }
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(vertical = 16.dp),
     ) {
-        item { Header() }
-        item { key(tick) { Permissions() } }
-        item {
-            OutlinedButton(
-                onClick = {
-                    val ok = Delivery.tryNow(context)
-                    android.widget.Toast.makeText(
-                        context,
-                        if (ok) "Go to your home screen — a pal pops up in 5 seconds!" else "Allow \"Pop up over your home screen\" first.",
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
-                },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) { Text("Try it now", fontFamily = Pixel, fontSize = 26.sp, color = Ink) }
-        }
-        item {
-            Button(
-                onClick = { editing = Reminder() },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) { Text("+ New reminder", fontFamily = Pixel, fontSize = 26.sp) }
-        }
-        if (reminders.isEmpty()) item {
+        Header()
+        key(tick) { Permissions() }
+        OutlinedButton(
+            onClick = {
+                val ok = Delivery.tryNow(context)
+                android.widget.Toast.makeText(
+                    context,
+                    if (ok) "Go to your home screen — a pal pops up in 5 seconds!" else "Allow \"Pop up over your home screen\" first.",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) { Text("Try it now", fontFamily = Pixel, fontSize = 26.sp, color = Ink) }
+        NewNoteButton(onNew)
+        TextButton(onClick = onNotes, modifier = Modifier.fillMaxWidth()) {
             Text(
-                "No reminders yet. Add one, set how often, and close the app — your character will find you.",
+                if (active == 0) "No notes yet. Add one, set how often, and close the app." else "You have $active note${if (active == 1) "" else "s"} waiting to surprise you →",
                 fontFamily = Pixel, fontSize = 20.sp, color = Lilac,
             )
         }
-        items(reminders, key = { it.id }) { r -> ReminderCard(r, onEdit = { editing = r }) }
+        Text(
+            "Your notes live only on this phone. No account, no internet.",
+            fontSize = 13.sp, color = Lilac, modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun NotesTab(modifier: Modifier, reminders: List<Reminder>, onNew: () -> kotlin.Unit, onEdit: (Reminder) -> kotlin.Unit) {
+    val active = reminders.filter { !it.archived }
+    val archived = reminders.filter { it.archived }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
+    LazyColumn(
+        modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(vertical = 16.dp),
+    ) {
+        item { Text("My notes", fontFamily = Pixel, fontSize = 40.sp, color = Ink) }
+        item { NewNoteButton(onNew) }
+        if (active.isEmpty()) item {
+            Text("No active notes. Add one and your character will find you.", fontFamily = Pixel, fontSize = 20.sp, color = Lilac)
+        }
+        items(active, key = { it.id }) { r -> ReminderCard(r, onEdit = { onEdit(r) }) }
+        if (archived.isNotEmpty()) item {
+            TextButton(onClick = { showArchived = !showArchived }) {
+                Text("${if (showArchived) "▾" else "▸"} Archived (${archived.size})", fontFamily = Pixel, fontSize = 22.sp, color = Ink)
+            }
+        }
+        if (showArchived) items(archived, key = { it.id }) { r -> ReminderCard(r, onEdit = { onEdit(r) }) }
     }
 }
 
@@ -185,28 +247,43 @@ private fun PermRow(label: String, action: String, onClick: () -> kotlin.Unit) {
 @Composable
 private fun ReminderCard(r: Reminder, onEdit: () -> kotlin.Unit) {
     val context = LocalContext.current
+    var confirmDelete by remember { mutableStateOf(false) }
+    val faded = r.paused || r.archived
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Delete this note?") },
+        text = { Text("\"${r.text}\" will be gone for good. Archive it instead to keep it without pop-ups.") },
+        confirmButton = {
+            TextButton(onClick = { confirmDelete = false; Actions.delete(context, r.id) }) { Text("Delete", color = Color(0xFFC2416B)) }
+        },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+    )
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                PixelSprite(if (r.character == "random") "pip" else r.character, if (r.paused) "sleepy" else "happy", 40.dp)
+                PixelSprite(if (r.character == "random") "pip" else r.character, if (faded) "sleepy" else "happy", 40.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(r.text, fontFamily = Pixel, fontSize = 22.sp, color = if (r.paused) Lilac else Ink, lineHeight = 22.sp)
+                    Text(r.text, fontFamily = Pixel, fontSize = 22.sp, color = if (faded) Lilac else Ink, lineHeight = 22.sp)
                     Text(
                         "${Characters.name(r.character)} · ${Schedule.describe(r)}",
                         fontSize = 13.sp, color = Lilac,
                     )
                     Text(
-                        if (r.paused) "Paused · ${Schedule.ago(r.lastShownAt)}"
-                        else "${Schedule.ago(r.lastShownAt)} · ${Schedule.until(r.nextDueAt)}",
+                        when {
+                            r.archived -> "Archived · ${Schedule.ago(r.lastShownAt)}"
+                            r.paused -> "Paused · ${Schedule.ago(r.lastShownAt)}"
+                            else -> "${Schedule.ago(r.lastShownAt)} · ${Schedule.until(r.nextDueAt)}"
+                        },
                         fontSize = 13.sp, color = Lilac,
                     )
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onEdit) { Text("Edit") }
-                TextButton(onClick = { Actions.setPaused(context, r, !r.paused) }) { Text(if (r.paused) "Resume" else "Pause") }
-                TextButton(onClick = { Actions.delete(context, r.id) }) { Text("Delete", color = Color(0xFFC2416B)) }
+                if (!r.archived) TextButton(onClick = { Actions.setPaused(context, r, !r.paused) }) { Text(if (r.paused) "Resume" else "Pause") }
+                TextButton(onClick = { Actions.setArchived(context, r, !r.archived) }) { Text(if (r.archived) "Restore" else "Archive") }
+                TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = Color(0xFFC2416B)) }
             }
         }
     }
@@ -238,7 +315,7 @@ private fun Editor(initial: Reminder, isNew: Boolean, onDone: () -> kotlin.Unit)
         Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(if (isNew) "New reminder" else "Edit reminder", fontFamily = Pixel, fontSize = 36.sp, color = Ink)
+        Text(if (isNew) "New note" else "Edit note", fontFamily = Pixel, fontSize = 36.sp, color = Ink)
 
         OutlinedTextField(
             value = r.text, onValueChange = { r = r.copy(text = it.take(280)) },
