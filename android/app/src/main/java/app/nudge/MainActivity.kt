@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Watch.start(this)
         Delivery.deliverDue(this)
     }
 }
@@ -214,22 +215,35 @@ private fun Header() {
 @Composable
 private fun Permissions() {
     val context = LocalContext.current
+    var lockScreen by remember { mutableStateOf(Options.lockScreen(context)) }
     val overlay = Settings.canDrawOverlays(context)
+    val usage = Watch.hasUsageAccess(context)
     val notif = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     val fsi = Build.VERSION.SDK_INT < 34 ||
         context.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
-    if (overlay && notif && fsi) return
     Card(colors = CardDefaults.cardColors(containerColor = Peach), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Let Nudge find you", fontFamily = Pixel, fontSize = 24.sp, color = Ink)
+            Text(if (overlay && usage) "Where notes pop up" else "Let Nudge find you", fontFamily = Pixel, fontSize = 24.sp, color = Ink)
             if (!overlay) PermRow("Pop up over your home screen", "Allow") {
                 context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
             }
-            if (!notif) PermRow("Notifications (fallback & lock screen)", "Allow") {
+            if (!usage) PermRow("Wait for the home screen (Usage access). Without it, notes may pop up over other apps", "Allow") {
+                val withPkg = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                runCatching { context.startActivity(withPkg) }.onFailure { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            }
+            Text(
+                "Home screen: after you unlock, and when you close an app" + if (overlay && usage) " ✓" else "",
+                fontSize = 15.sp, color = Ink,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Also on the lock screen", Modifier.weight(1f), fontSize = 15.sp, color = Ink)
+                Switch(checked = lockScreen, onCheckedChange = { lockScreen = it; Options.setLockScreen(context, it) })
+            }
+            if (!notif && (lockScreen || !overlay)) PermRow("Notifications", "Allow") {
                 (context as? ComponentActivity)?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
             }
-            if (!fsi && Build.VERSION.SDK_INT >= 34) PermRow("Show notes on the lock screen", "Allow") {
+            if (lockScreen && !fsi && Build.VERSION.SDK_INT >= 34) PermRow("Full-screen notes on the lock screen", "Allow") {
                 context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")))
             }
         }

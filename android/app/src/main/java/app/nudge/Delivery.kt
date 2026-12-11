@@ -29,8 +29,13 @@ object Delivery {
         return pm.isInteractive && !km.isKeyguardLocked
     }
 
-    /** Shows the longest-waiting due reminder; after it's dismissed the next due one follows 3s later. */
-    fun deliverDue(context: Context, queued: Boolean = false) {
+    fun hasWaiting(context: Context) = Notifier.activeId(context) != null || dueQueue(context).isNotEmpty()
+
+    /**
+     * Shows the longest-waiting due note; after it's dismissed the next due one follows 3s later.
+     * Pops up on the home screen (or in Nudge); [anywhere] is set right after unlocking.
+     */
+    fun deliverDue(context: Context, queued: Boolean = false, anywhere: Boolean = false) {
         val app = context.applicationContext
         if (Popper.isShowing() || LockNoteActivity.showing) return
         Notifier.activeId(app)?.let { waiting ->
@@ -38,7 +43,9 @@ object Delivery {
             val w = ReminderStore.get(app, waiting)
             if (w == null) Notifier.cancel(app)
             else {
-                if (screenFree(app) && Popper.show(app, w.text, w.character) { onDismissed(app, w.id) }) Notifier.cancel(app)
+                if (screenFree(app) && (anywhere || Watch.onHomeOrNudge(app))) {
+                    if (Popper.show(app, w.text, w.character) { onDismissed(app, w.id) }) Notifier.cancel(app)
+                } else if (screenFree(app)) Watch.kick(app)
                 return
             }
         }
@@ -52,8 +59,20 @@ object Delivery {
             Scheduler.reschedule(app)
             return
         }
-        if (screenFree(app) && Popper.show(app, r.text, r.character) { onDismissed(app, r.id) }) return
-        if (!Notifier.post(app, r)) Scheduler.retryLater(app)
+        when {
+            !screenFree(app) -> {
+                // Locked or screen off: the lock-screen note if wanted, otherwise wait for the unlock.
+                if (Options.lockScreen(app) && Notifier.post(app, r)) return
+                Scheduler.retryLater(app)
+            }
+            !anywhere && !Watch.onHomeOrNudge(app) -> {
+                // Another app is open: wait until the person goes back to the home screen.
+                Watch.kick(app)
+                Scheduler.retryLater(app)
+            }
+            Popper.show(app, r.text, r.character) { onDismissed(app, r.id) } -> {}
+            !Notifier.post(app, r) -> Scheduler.retryLater(app)
+        }
     }
 
     fun onDismissed(context: Context, id: String) {

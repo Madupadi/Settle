@@ -30,8 +30,12 @@ object Scheduler {
         if (at == null) alarms(context).cancel(intent(context)) else set(context, at)
     }
 
-    /** Something was due but couldn't be shown right now (screen off or locked): try again a bit later. */
-    fun retryLater(context: Context) = set(context, System.currentTimeMillis() + RETRY_MS)
+    /**
+     * Something was due but couldn't be shown right now: try again later. The watcher normally catches the
+     * unlock or the return home first, so the backup alarm can be rare while it runs.
+     */
+    fun retryLater(context: Context) =
+        set(context, System.currentTimeMillis() + if (Watch.isRunning) 6 * RETRY_MS else RETRY_MS)
 
     private fun set(context: Context, at: Long) =
         alarms(context).setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW_MS, intent(context))
@@ -45,10 +49,16 @@ object Scheduler {
 }
 
 class AlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Delivery.deliverDue(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        if (!Watch.isRunning) Watch.start(context)
+        Delivery.deliverDue(context)
+    }
 }
 
 /** Alarms are cleared on reboot, update, or clock changes, so set them again. */
 class RescheduleReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Scheduler.reschedule(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        Scheduler.reschedule(context)
+        Watch.start(context)
+    }
 }
