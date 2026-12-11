@@ -1,0 +1,9 @@
+The animal outlines in app/src/main/java/app/nudge/Silhouettes.kt are adapted (rescaled, some mirrored) from
+public-domain silhouettes on PhyloPic (https://www.phylopic.org), released under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/). Credit, though not required:
+
+- Honey badger (Mellivora capensis): Margot Michaud, image 8952c22d-1d0b-4658-b8ff-348df8aff18f
+- Lion (Panthera leo): Margot Michaud, image 76a5e7ce-53fa-46ae-af9e-fabd8b863dcf
+- African elephant (Loxodonta africana): Steven Traver, image 62398ac0-f0c3-48f8-8455-53512a05fbc4
+- Giraffe (Giraffa): Steven Traver, image a0b3548c-3757-48e5-8b3f-5c42d212a4a8
+- Cheetah (Acinonyx jubatus): nicubunu, image 6290407d-2193-4d97-a194-2a7afc8f89c6

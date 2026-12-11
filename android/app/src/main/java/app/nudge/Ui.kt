@@ -82,12 +82,12 @@ fun appTypography() = Typography().run {
 
 /** An animated light-spirit mascot in the current theme colour. */
 @Composable
-fun Spirit(id: String, size: Dp = 48.dp, modifier: Modifier = Modifier, faint: Boolean = false) {
+fun Spirit(id: String, size: Dp = 48.dp, modifier: Modifier = Modifier, faint: Boolean = false, width: Dp = size) {
     val palette = LocalPalette.current
     val t by rememberInfiniteTransition(label = "spirit").animateFloat(
         0f, 120f, infiniteRepeatable(tween(120_000, easing = LinearEasing)), label = "t",
     )
-    Canvas(modifier.size(size)) {
+    Canvas(modifier.size(width, size)) {
         drawIntoCanvas { Characters.draw(it.nativeCanvas, id, this.size.width, this.size.height, t, if (faint) 0.45f else 1f, palette) }
     }
 }

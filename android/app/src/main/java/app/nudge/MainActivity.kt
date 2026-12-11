@@ -177,7 +177,7 @@ private fun HomeTab(modifier: Modifier, tick: Int, reminders: List<Reminder>, on
             ThemeButton { settings = true }
         }
         Spacer(Modifier.height(36.dp))
-        Spirit(hero, 190.dp)
+        Spirit(hero, 180.dp, width = 300.dp)
         Spacer(Modifier.height(12.dp))
         Text(
             "Notes that find you.", fontFamily = Display, fontSize = 34.sp, lineHeight = 40.sp,
@@ -215,7 +215,8 @@ private fun ThemeButton(onClick: () -> kotlin.Unit) {
     ) {
         Canvas(Modifier.size(28.dp).border(1.dp, ring, CircleShape)) {
             Themes.ALL.forEachIndexed { i, p ->
-                drawArc(Color(p.accent), -90f + i * 90f, 90f, true, size = Size(size.width, size.height))
+                val sweep = 360f / Themes.ALL.size
+                drawArc(Color(p.accent), -90f + i * sweep, sweep, true, size = Size(size.width, size.height))
             }
         }
     }
@@ -339,7 +340,7 @@ private fun ReminderCard(r: Reminder, onEdit: () -> kotlin.Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Spirit(r.character, 48.dp, faint = faded)
+                Spirit(r.character, 44.dp, faint = faded, width = 60.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(r.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (faded) Muted else Ink, lineHeight = 21.sp)
@@ -383,7 +384,6 @@ private val PRESETS = listOf(
 private fun Editor(initial: Reminder, isNew: Boolean, onDone: () -> kotlin.Unit) {
     val context = LocalContext.current
     var r by remember { mutableStateOf(initial) }
-    var quiet by remember { mutableStateOf(initial.quietStart != null) }
     var allDay by remember { mutableStateOf(initial.windowStart == initial.windowEnd) }
 
     fun pickTime(current: Int, set: (Int) -> kotlin.Unit) =
@@ -424,7 +424,7 @@ private fun Editor(initial: Reminder, isNew: Boolean, onDone: () -> kotlin.Unit)
                     label = { Text(if (r.every == 1) u.label else u.plural) })
             }
         }
-        Text(Schedule.describe(r.copy(windowStart = 0, windowEnd = 0, quietStart = null)).substringBefore(" ·"), color = Muted)
+        Text(Schedule.describe(r.copy(windowStart = 0, windowEnd = 0)).substringBefore(" ·"), color = Muted)
 
         Section("Allowed hours")
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -436,27 +436,13 @@ private fun Editor(initial: Reminder, isNew: Boolean, onDone: () -> kotlin.Unit)
             TimeButton("To", r.windowEnd, Modifier.weight(1f)) { pickTime(r.windowEnd) { m -> r = r.copy(windowEnd = m) } }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Section("Quiet hours")
-                Text("Never pop up during these hours", fontSize = 13.sp, color = Muted)
-            }
-            Switch(checked = quiet, onCheckedChange = { quiet = it })
-        }
-        if (quiet) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val qs = r.quietStart ?: 22 * 60
-            val qe = r.quietEnd ?: 7 * 60
-            TimeButton("From", qs, Modifier.weight(1f)) { pickTime(qs) { m -> r = r.copy(quietStart = m, quietEnd = qe) } }
-            TimeButton("To", qe, Modifier.weight(1f)) { pickTime(qe) { m -> r = r.copy(quietStart = qs, quietEnd = m) } }
-        }
-
         Section("Spirit animal")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             (listOf("random") + Characters.IDS).forEach { id ->
                 FilterChip(
                     selected = r.character == id, onClick = { r = r.copy(character = id) },
                     label = { Text(Characters.name(id)) },
-                    leadingIcon = { Spirit(if (id == "random") "badger" else id, 26.dp, faint = id == "random") },
+                    leadingIcon = { Spirit(if (id == "random") "badger" else id, 24.dp, faint = id == "random", width = 34.dp) },
                 )
             }
         }
@@ -468,8 +454,6 @@ private fun Editor(initial: Reminder, isNew: Boolean, onDone: () -> kotlin.Unit)
                 onClick = {
                     var out = r.copy(text = r.text.trim())
                     if (allDay) out = out.copy(windowStart = 0, windowEnd = 0)
-                    out = if (quiet) out.copy(quietStart = out.quietStart ?: 22 * 60, quietEnd = out.quietEnd ?: 7 * 60)
-                    else out.copy(quietStart = null, quietEnd = null)
                     Actions.save(context, out, scheduleChanged = isNew || scheduleKey(out) != scheduleKey(initial))
                     onDone()
                 },
@@ -479,7 +463,7 @@ private fun Editor(initial: Reminder, isNew: Boolean, onDone: () -> kotlin.Unit)
     }
 }
 
-private fun scheduleKey(r: Reminder) = listOf(r.times, r.every, r.unit, r.windowStart, r.windowEnd, r.quietStart, r.quietEnd)
+private fun scheduleKey(r: Reminder) = listOf(r.times, r.every, r.unit, r.windowStart, r.windowEnd)
 
 @Composable
 private fun Section(title: String) = Text(title, fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Bold)

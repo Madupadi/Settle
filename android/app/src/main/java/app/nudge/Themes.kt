@@ -31,16 +31,12 @@ object Themes {
             c(0xFFC21B3A), c(0xFFFFFFFF), c(0xFF3A1D25), c(0xFFB0122E), c(0xFFFF7A88), c(0xFF6E0A1A),
         ),
         Palette(
-            "graphite", "Graphite", true, c(0xFF111316), c(0xFF1B1E23), c(0xFF252930), c(0xFFECEEF1), c(0xFF9AA1AC),
-            c(0xFF8AB4F8), c(0xFF0E1A2B), c(0xFF30353D), c(0xFF4F7FE8), c(0xFFA9C4FF), c(0xFF23407F),
-        ),
-        Palette(
             "sand", "Sand", false, c(0xFFF6F1EA), c(0xFFFFFFFF), c(0xFFEFE7DC), c(0xFF2B2420), c(0xFF7D716A),
             c(0xFFC4673F), c(0xFFFFFFFF), c(0xFFE2D6C8), c(0xFFC4673F), c(0xFFF2A47F), c(0xFF8A3B1E),
         ),
         Palette(
-            "sage", "Sage", false, c(0xFFEEF2EE), c(0xFFFFFFFF), c(0xFFE2E9E3), c(0xFF1F2A24), c(0xFF66736B),
-            c(0xFF4F7F66), c(0xFFFFFFFF), c(0xFFCCD8CF), c(0xFF4F7F66), c(0xFF9CCBB1), c(0xFF2B4E3C),
+            "royal", "Royal", false, c(0xFFF4F6FB), c(0xFFFFFFFF), c(0xFFE8ECF7), c(0xFF141A2E), c(0xFF5D6580),
+            c(0xFF1E3FAE), c(0xFFFFFFFF), c(0xFFD3DAEE), c(0xFF2347C4), c(0xFF7D97F0), c(0xFF0F2470),
         ),
     )
 

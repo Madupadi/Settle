@@ -72,7 +72,7 @@ class NoteView(
             contentDescription = "Nudge note. Tap to dismiss."
             setOnClickListener { dismiss() }
         }
-        card.addView(sprite, LinearLayout.LayoutParams(dp(96f).toInt(), dp(96f).toInt()))
+        card.addView(sprite, LinearLayout.LayoutParams(dp(220f).toInt(), dp(112f).toInt()))
         typed.apply {
             typeface = font
             fontVariationSettings = "'wght' 600"

@@ -19,8 +19,6 @@ data class Reminder(
     val unit: Period = Period.DAY,
     val windowStart: Int = 9 * 60,
     val windowEnd: Int = 21 * 60,
-    val quietStart: Int? = null,
-    val quietEnd: Int? = null,
     val paused: Boolean = false,
     val archived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
@@ -36,8 +34,6 @@ data class Reminder(
         put("unit", unit.name)
         put("windowStart", windowStart)
         put("windowEnd", windowEnd)
-        quietStart?.let { put("quietStart", it) }
-        quietEnd?.let { put("quietEnd", it) }
         put("paused", paused)
         put("archived", archived)
         put("createdAt", createdAt)
@@ -55,8 +51,6 @@ data class Reminder(
             unit = runCatching { Period.valueOf(o.getString("unit")) }.getOrDefault(Period.DAY),
             windowStart = o.optInt("windowStart", 9 * 60),
             windowEnd = o.optInt("windowEnd", 21 * 60),
-            quietStart = if (o.has("quietStart")) o.getInt("quietStart") else null,
-            quietEnd = if (o.has("quietEnd")) o.getInt("quietEnd") else null,
             paused = o.optBoolean("paused", false),
             archived = o.optBoolean("archived", false),
             createdAt = o.optLong("createdAt", System.currentTimeMillis()),

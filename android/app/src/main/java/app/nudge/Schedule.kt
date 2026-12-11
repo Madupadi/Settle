@@ -11,11 +11,7 @@ object Schedule {
         if (start == end) true else if (start < end) m in start until end else m >= start || m < end
 
     fun minuteAllowed(r: Reminder, m: Int): Boolean {
-        if (!inRange(m, r.windowStart, r.windowEnd)) return false
-        val qs = r.quietStart
-        val qe = r.quietEnd
-        if (qs != null && qe != null && qs != qe && inRange(m, qs, qe)) return false
-        return true
+        return inRange(m, r.windowStart, r.windowEnd)
     }
 
     fun minuteOfDay(t: Long): Int = Calendar.getInstance().run {
@@ -69,8 +65,7 @@ object Schedule {
             else -> "${timesWord(r.times)} every ${r.every} ${r.unit.plural}"
         }
         val window = if (r.windowStart == r.windowEnd) "any time" else "${hhmm(r.windowStart)}–${hhmm(r.windowEnd)}"
-        val quiet = if (r.quietStart != null && r.quietEnd != null) " · quiet ${hhmm(r.quietStart)}–${hhmm(r.quietEnd)}" else ""
-        return "$freq · $window$quiet"
+        return "$freq · $window"
     }
 
     private fun timesWord(n: Int) = when (n) { 2 -> "Twice"; else -> "$n times" }
