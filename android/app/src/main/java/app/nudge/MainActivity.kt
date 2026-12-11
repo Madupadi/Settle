@@ -37,7 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -161,6 +165,28 @@ private fun NewNoteButton(onNew: () -> kotlin.Unit) = Button(
     shape = RoundedCornerShape(16.dp),
 ) { Text("New note", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 
+/** The Nudge logo: a small honey badger spirit and the name lit like the spirits, glowing in the theme colour. */
+@Composable
+private fun Wordmark(modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val light = if (p.dark) listOf(Color.White, Color(p.glowLight)) else listOf(Color(p.glowDeep), Color(p.glow))
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Spirit("badger", 30.dp, width = 54.dp)
+        Text(
+            "Nudge",
+            Modifier.padding(start = 6.dp),
+            style = TextStyle(
+                brush = Brush.linearGradient(light),
+                shadow = Shadow(Color(p.glow).copy(alpha = if (p.dark) 0.9f else 0.45f), Offset.Zero, 24f),
+                fontFamily = Display,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 24.sp,
+                letterSpacing = 0.5.sp,
+            ),
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeTab(modifier: Modifier, tick: Int, reminders: List<Reminder>, onNew: () -> kotlin.Unit, onNotes: () -> kotlin.Unit) {
@@ -173,7 +199,7 @@ private fun HomeTab(modifier: Modifier, tick: Int, reminders: List<Reminder>, on
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Nudge", Modifier.weight(1f), fontFamily = Display, fontSize = 22.sp, letterSpacing = (-0.4).sp, color = Ink)
+            Wordmark(Modifier.weight(1f))
             ThemeButton { settings = true }
         }
         Spacer(Modifier.height(36.dp))

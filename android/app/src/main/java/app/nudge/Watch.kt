@@ -127,7 +127,7 @@ class WatchService : Service() {
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_nudge)
             .setContentTitle("Your notes are ready to surprise you")
             .setContentIntent(open)
             .setOngoing(true)
