@@ -1,5 +1,6 @@
 package app.nudge
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -107,12 +108,16 @@ class LockNoteActivity : ComponentActivity() {
         }
         showing = true
         val who = intent.getStringExtra(Notifier.EXTRA_WHO) ?: r.character
-        setContentView(NoteView(this, r.text, who) {
+        setContentView(NoteView(this, r.text, who, onGone = {
             Notifier.cancel(this)
             Delivery.onDismissed(applicationContext, r.id)
             finish()
             overridePendingTransition(0, 0)
-        })
+        }, onOpen = {
+            getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() = MainActivity.openNotes(applicationContext)
+            })
+        }))
     }
 
     override fun onDestroy() {

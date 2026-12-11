@@ -30,7 +30,7 @@ import kotlin.random.Random
 private fun stepped(steps: Int) = TimeInterpolator { t -> floor(t * steps) / steps }
 
 /**
- * The pop-up: a pixel character and its note in a card that covers a few blocks of the screen.
+ * The pop-up: a pixel character and its note on a square card, with the blurred screen showing all around it.
  * Only a tap on the card dismisses it; the rest of the screen just shows the blurred background.
  */
 @SuppressLint("ViewConstructor")
@@ -39,6 +39,7 @@ class NoteView(
     private val text: String,
     character: String,
     private val onGone: () -> kotlin.Unit,
+    private val onOpen: () -> kotlin.Unit = {},
 ) : FrameLayout(context) {
     private val main = Handler(Looper.getMainLooper())
     private val ink = 0xFF2B2238.toInt()
@@ -67,40 +68,53 @@ class NoteView(
             }
             elevation = dp(12f)
             isClickable = true
+            gravity = Gravity.CENTER_HORIZONTAL
             contentDescription = "Nudge note. Tap to dismiss."
             setOnClickListener { dismiss() }
         }
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-        row.addView(sprite, LinearLayout.LayoutParams(dp(76f).toInt(), dp(76f).toInt()).apply { rightMargin = dp(12f).toInt() })
+        card.addView(sprite, LinearLayout.LayoutParams(dp(64f).toInt(), dp(64f).toInt()))
         typed.apply {
             typeface = pixel
             setTextColor(ink)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            gravity = Gravity.CENTER
             setLineSpacing(0f, 0.9f)
+            setAutoSizeTextTypeUniformWithConfiguration(14, 30, 1, TypedValue.COMPLEX_UNIT_SP)
         }
-        row.addView(typed, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        card.addView(row)
+        card.addView(typed, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(6f).toInt() })
         line.apply {
             typeface = pixel
             setTextColor(lilac)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
             text = "${Characters.name(character)}: ${Lines.CHEEKY.random()}"
         }
-        card.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f).toInt() })
-        val hint = TextView(context).apply {
+        card.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f).toInt() })
+        val open = TextView(context).apply {
             typeface = pixel
-            setTextColor(lilac)
-            alpha = 0.7f
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            text = "tap the note to send me away"
-            gravity = Gravity.END
+            setTextColor(ink)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            text = "Open my notes"
+            gravity = Gravity.CENTER
+            setPadding(dp(14f).toInt(), dp(4f).toInt(), dp(14f).toInt(), dp(4f).toInt())
+            background = GradientDrawable().apply {
+                setColor(0xFFFFE8D6.toInt())
+                cornerRadius = dp(4f)
+                setStroke(dp(2f).toInt(), ink)
+            }
+            isClickable = true
+            setOnClickListener {
+                dismiss()
+                onOpen()
+            }
         }
-        card.addView(hint)
+        card.addView(open, LinearLayout.LayoutParams(-2, dp(40f).toInt()).apply { topMargin = dp(8f).toInt() })
 
         val m = resources.displayMetrics
-        val width = min(m.widthPixels * 0.9f, dp(440f)).toInt()
-        addView(card, LayoutParams(width, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = (m.heightPixels * Random.nextDouble(0.12, 0.5)).toInt()
+        val side = min(m.widthPixels * 0.78f, dp(360f)).toInt()
+        val room = (m.heightPixels - side).coerceAtLeast(0)
+        addView(card, LayoutParams(side, side, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = (room * Random.nextDouble(0.2, 0.8)).toInt()
         })
         renderTyped()
         card.visibility = INVISIBLE

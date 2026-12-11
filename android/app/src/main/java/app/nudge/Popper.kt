@@ -19,11 +19,11 @@ object Popper {
         val app = context.applicationContext
         val wm = app.getSystemService(WindowManager::class.java)
         lateinit var view: NoteView
-        view = NoteView(app, text, Characters.resolve(character)) {
+        view = NoteView(app, text, Characters.resolve(character), onGone = {
             runCatching { wm.removeView(view) }
             current = null
             onDismissed()
-        }
+        }, onOpen = { MainActivity.openNotes(app) })
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,

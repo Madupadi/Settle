@@ -2,6 +2,7 @@ package app.nudge
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -34,9 +35,33 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        private const val EXTRA_TAB = "tab"
+
+        /** Bumped whenever something outside the app asks to show the notes list. */
+        val notesRequests = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+        fun openNotes(context: Context) {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).putExtra(EXTRA_TAB, "notes")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
+    }
+
+    private fun handle(intent: Intent?) {
+        if (intent?.getStringExtra(EXTRA_TAB) == "notes") notesRequests.value++
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        handle(intent)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Rose, onPrimary = Ink, background = Cream, surface = Color.White)) {
                 Surface(Modifier.fillMaxSize(), color = Cream) { App() }
