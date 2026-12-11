@@ -89,6 +89,60 @@ object Characters {
         return ch(16) or ch(8) or ch(0)
     }
 
+    /** Animals whose painted body itself moves, not just the light around it. */
+    private val ALIVE = setOf("badger")
+    private const val MX = 24
+    private const val MY = 12
+    private val verts = FloatArray((MX + 1) * (MY + 1) * 2)
+
+    private fun paint(c: Canvas, b: Bitmap, l: Light, mesh: FloatArray?, p: Paint) {
+        if (mesh == null) c.drawBitmap(b, 0f, 0f, p) else c.drawBitmapMesh(b, MX, MY, mesh, 0, null, 0, p)
+    }
+
+    private fun smooth(e0: Float, e1: Float, x: Float): Float {
+        val f = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f)
+        return f * f * (3 - 2 * f)
+    }
+
+    /**
+     * Warps the painting with a mesh so the spirit breathes, nods its head, swishes its tail, shifts its weight from
+     * leg to leg and its strands of fur ripple. Positions are fractions of the painting (u from tail to head, v down).
+     */
+    private fun bend(id: String, l: Light, t: Float): FloatArray {
+        val w = l.w.toFloat()
+        val h = l.h.toFloat()
+        val step = (t / 2.2f) * 2 * PI.toFloat()
+        var i = 0
+        for (y in 0..MY) for (x in 0..MX) {
+            val u = x / MX.toFloat()
+            val v = y / MY.toFloat()
+            var dx = 0f
+            var dy = 0f
+            // breathing: the chest and back rise and fall
+            val torso = smooth(0.15f, 0.35f, u) * (1 - smooth(0.7f, 0.85f, u)) * (1 - smooth(0.25f, 0.7f, v))
+            dy -= torso * (0.5f + 0.5f * sin(step * 0.9f)) * 0.014f * h
+            // head nods and sniffs, a beat behind the walk
+            val head = smooth(0.72f, 0.92f, u) * (1 - smooth(0.55f, 0.75f, v))
+            dy += head * sin(step - 0.6f) * 0.018f * h
+            dx += head * (0.5f + 0.5f * sin(step * 2 + 0.4f)) * 0.008f * w
+            // tail swishes
+            val tail = 1 - smooth(0.05f, 0.22f, u)
+            dy += tail * sin(step * 1.3f + u * 6) * 0.04f * h
+            dx += tail * sin(step * 1.3f + 1.2f) * 0.01f * w
+            // legs: front and back pairs shift weight in turn, feet move most
+            val leg = smooth(0.55f, 0.95f, v)
+            val front = smooth(0.5f, 0.6f, u)
+            dx += leg * sin(step + front * PI.toFloat()) * 0.022f * w
+            dy -= leg * (0.5f + 0.5f * sin(step + front * PI.toFloat() + 1.57f)) * 0.008f * h
+            // strands of light ripple along the body
+            dx += sin(t * 2.6f + v * 7f + u * 9f) * 0.003f * w
+            dy += sin(t * 2.1f + u * 11f) * 0.004f * h * (1 - v)
+            verts[i++] = u * w + dx
+            verts[i++] = v * h + dy
+        }
+        return verts
+    }
+
     /** Draws spirit [id] filling a w x h area at animation time [t] seconds; [strength] < 1 makes it fainter. */
     fun draw(c: Canvas, id: String, w: Float, h: Float, t: Float, strength: Float = 1f, p: Palette = Themes.current) {
         val who = if (NAMES.containsKey(id)) id else "badger"
@@ -106,10 +160,11 @@ object Characters {
         paint.color = argb((if (p.dark) 0.55f else 0.3f) * pulse * strength, p.glow)
         c.drawBitmap(l.aura, l.auraX, l.auraY, paint)
         paint.color = argb(strength, 0xFFFFFF)
-        c.drawBitmap(body, 0f, 0f, paint)
+        val mesh = if (who in ALIVE) bend(who, l, t) else null
+        paint(c, body, l, mesh, paint)
         // the light brightens and fades in slow breaths
         shimmer.alpha = (255 * (if (p.dark) 0.22f else 0.12f) * (0.5f + 0.5f * wave(t, 2.4f, 0.3f)) * strength).toInt()
-        c.drawBitmap(body, 0f, 0f, shimmer)
+        paint(c, body, l, mesh, shimmer)
 
         // motes of light rising off it
         paint.style = Paint.Style.FILL
