@@ -1,33 +1,48 @@
+@file:OptIn(ExperimentalTextApi::class)
+
 package app.nudge
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-val Pixel = FontFamily(Font(R.font.vt323))
-val Ink = Color(0xFF2B2238)
-val Cream = Color(0xFFFFF6EE)
-val Peach = Color(0xFFFFE8D6)
-val Rose = Color(0xFFFF8FAB)
-val Lilac = Color(0xFF7A6AA8)
+val Display = FontFamily(Font(R.font.cinzel))
+val Body = FontFamily(
+    Font(R.font.cormorant, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+)
 
+val Night = Color(0xFF0D0608)
+val Velvet = Color(0xFF1C0B10)
+val Crimson = Color(0xFFB0122E)
+val Ember = Color(0xFFE2475B)
+val Ivory = Color(0xFFF6E9DC)
+val Gold = Color(0xFFD9B779)
+val Mist = Color(0xFFB09097)
+
+/** An animated light-spirit mascot. */
 @Composable
-fun PixelSprite(id: String, expr: String = "happy", size: Dp = 48.dp, modifier: Modifier = Modifier) {
-    val px = remember(id, expr) { Characters.pixels(id, expr) }
+fun Spirit(id: String, size: Dp = 48.dp, modifier: Modifier = Modifier, faint: Boolean = false) {
+    val t by rememberInfiniteTransition(label = "spirit").animateFloat(
+        0f, 120f, infiniteRepeatable(tween(120_000, easing = LinearEasing)), label = "t",
+    )
     Canvas(modifier.size(size)) {
-        val cell = this.size.width / 16f
-        for (y in 0 until 16) for (x in 0 until 16) {
-            val c = px[y][x]
-            if (c != 0) drawRect(Color(c), Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
-        }
+        drawIntoCanvas { Characters.draw(it.nativeCanvas, id, this.size.width, this.size.height, t, if (faint) 0.45f else 1f) }
     }
 }
