@@ -12,7 +12,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * The mascots: African animals made of deep-red light, drawn in code in a 100x100 box (facing right,
+ * The mascots: African animals made of light (in the theme colour), drawn in code in a 100x100 box (facing right,
  * standing on y=88) and gently animated: they float, breathe, shimmer and shed little sparks.
  */
 object Characters {
@@ -132,25 +132,36 @@ object Characters {
         }
     }
 
-    private const val CRIMSON = 0xB0122E
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
     }
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(
-            0f, 0f, 0f, 96f,
-            intArrayOf(0xFFFF7A88.toInt(), 0xFFD0183A.toInt(), 0xFF6E0A1A.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
-        )
-    }
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.9f; color = 0xFFFFC9CF.toInt() }
-    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD9DD.toInt() }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var shaderFor: String? = null
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.9f }
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private fun wave(t: Float, period: Float, phase: Float = 0f) = sin((t / period + phase) * 2 * PI).toFloat()
-    private fun argb(a: Float, rgb: Int) = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or rgb
+    private fun argb(a: Float, rgb: Int) = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or (rgb and 0xFFFFFF)
+    private fun toWhite(rgb: Int, f: Float): Int {
+        fun ch(shift: Int) = ((rgb shr shift) and 0xFF).let { (it + (255 - it) * f).toInt() } shl shift
+        return ch(16) or ch(8) or ch(0)
+    }
+
+    private fun paint(p: Palette) {
+        if (shaderFor == p.id) return
+        shaderFor = p.id
+        fillPaint.shader = LinearGradient(
+            0f, 0f, 0f, 96f, intArrayOf(p.glowLight or 0xFF000000.toInt(), p.glow or 0xFF000000.toInt(), p.glowDeep or 0xFF000000.toInt()),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
+        )
+        rimPaint.color = argb(1f, toWhite(p.glowLight, 0.55f))
+        markPaint.color = argb(1f, toWhite(p.glowLight, 0.75f))
+    }
 
     /** Draws spirit [id] filling a w x h area at animation time [t] seconds; [strength] < 1 makes it fainter. */
-    fun draw(c: Canvas, id: String, w: Float, h: Float, t: Float, strength: Float = 1f) {
+    fun draw(c: Canvas, id: String, w: Float, h: Float, t: Float, strength: Float = 1f, p: Palette = Themes.current) {
+        paint(p)
         val s = shape(resolveForDrawing(id))
         val k = min(w, h) / 100f
         val pulse = 0.8f + 0.2f * wave(t, 1.5f)
@@ -160,12 +171,13 @@ object Characters {
         c.scale(1f, 1f + 0.018f * wave(t, 2.4f), 50f, 88f)
 
         // mist where it stands
-        dotPaint.color = argb(0.22f * strength * pulse, CRIMSON)
+        dotPaint.color = argb(0.22f * strength * pulse, p.glow)
         c.drawOval(14f, 86f, 86f, 94f, dotPaint)
 
-        for ((width, alpha) in listOf(26f to 0.04f, 16f to 0.08f, 9f to 0.16f, 4f to 0.3f)) {
+        val glows = if (p.dark) listOf(26f to 0.04f, 16f to 0.08f, 9f to 0.16f, 4f to 0.3f) else listOf(7f to 0.08f, 3.5f to 0.16f)
+        for ((width, alpha) in glows) {
             glowPaint.strokeWidth = width
-            glowPaint.color = argb(alpha * pulse * strength, CRIMSON)
+            glowPaint.color = argb(alpha * pulse * strength, p.glow)
             c.drawPath(s.body, glowPaint)
         }
         fillPaint.alpha = (185 * strength).toInt()
@@ -175,7 +187,7 @@ object Characters {
         markPaint.alpha = ((0.5f + 0.25f * wave(t, 2f, 0.3f)) * 255 * strength).toInt()
         c.drawPath(s.marks, markPaint)
 
-        dotPaint.color = argb(0.45f * strength, 0xFFB3BC)
+        dotPaint.color = argb(0.45f * strength, p.glowLight)
         c.drawCircle(s.eyeX, s.eyeY, 3.4f, dotPaint)
         dotPaint.color = argb(strength, 0xFFFFFF)
         c.drawCircle(s.eyeX, s.eyeY, 1.6f, dotPaint)
@@ -185,7 +197,7 @@ object Characters {
             val life = ((t / 4f + i * 0.137f) % 1f)
             val x = 14f + (i * 37 % 72) + wave(t, 6f, i * 0.21f) * 3f
             val y = 86f - life * 82f
-            dotPaint.color = argb(sin(life * PI).toFloat() * 0.8f * strength, 0xFF8A96)
+            dotPaint.color = argb(sin(life * PI).toFloat() * 0.8f * strength, p.glowLight)
             c.drawCircle(x, y, 0.8f + (i % 3) * 0.45f, dotPaint)
         }
         c.restore()

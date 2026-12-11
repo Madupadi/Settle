@@ -28,7 +28,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * The pop-up: a light-spirit mascot and its note on a square card, with the blurred screen showing all around it.
+ * The pop-up: an animated light-spirit mascot and its note on a square card, with the blurred screen showing all around it.
  * Only a tap on the card dismisses it; the rest of the screen just shows the blurred background.
  */
 @SuppressLint("ViewConstructor")
@@ -40,15 +40,10 @@ class NoteView(
     private val onOpen: () -> kotlin.Unit = {},
 ) : FrameLayout(context) {
     private val main = Handler(Looper.getMainLooper())
-    private val ivory = 0xFFF6E9DC.toInt()
-    private val rose = 0xFFE8A0A8.toInt()
-    private val gold = 0xFFD9B779.toInt()
-    private val crimson = 0xFFB0122E.toInt()
-    private val body = ResourcesCompat.getFont(context, R.font.cormorant)
-    private val titleFont = ResourcesCompat.getFont(context, R.font.cinzel)
+    private val palette = Themes.load(context)
+    private val font = ResourcesCompat.getFont(context, R.font.manrope)
     private val sprite = SpiritView(context, character)
     private val typed = TextView(context)
-    private val line = TextView(context)
     private val card = LinearLayout(context)
     private var leaving = false
     private var typedCount = 0
@@ -56,61 +51,49 @@ class NoteView(
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
 
     init {
-        setBackgroundColor(Color.argb(70, 20, 0, 6))
+        setBackgroundColor(Color.argb(if (palette.dark) 80 else 40, 0, 0, 0))
         isClickable = true // swallow taps outside the note; they never dismiss it
-        val pad = dp(16f).toInt()
+        val pad = dp(18f).toInt()
         card.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF52A0D15.toInt(), 0xF5100508.toInt()),
-            ).apply {
-                cornerRadius = dp(20f)
-                setStroke(dp(1.5f).toInt(), crimson)
+            background = GradientDrawable().apply {
+                setColor((palette.surface and 0xFFFFFF) or 0xF5000000.toInt())
+                cornerRadius = dp(24f)
+                setStroke(dp(1f).toInt(), palette.outline)
             }
-            elevation = dp(18f)
+            elevation = dp(16f)
             if (android.os.Build.VERSION.SDK_INT >= 28) {
-                outlineSpotShadowColor = crimson
-                outlineAmbientShadowColor = crimson
+                outlineSpotShadowColor = palette.glow
+                outlineAmbientShadowColor = palette.glow
             }
             isClickable = true
             gravity = Gravity.CENTER_HORIZONTAL
             contentDescription = "Nudge note. Tap to dismiss."
             setOnClickListener { dismiss() }
         }
-        card.addView(sprite, LinearLayout.LayoutParams(dp(92f).toInt(), dp(92f).toInt()))
+        card.addView(sprite, LinearLayout.LayoutParams(dp(96f).toInt(), dp(96f).toInt()))
         typed.apply {
-            typeface = body
+            typeface = font
             fontVariationSettings = "'wght' 600"
-            setTextColor(ivory)
+            setTextColor(palette.text)
             gravity = Gravity.CENTER
-            setLineSpacing(0f, 0.95f)
-            setShadowLayer(dp(8f), 0f, 0f, crimson)
-            setAutoSizeTextTypeUniformWithConfiguration(15, 30, 1, TypedValue.COMPLEX_UNIT_SP)
+            letterSpacing = -0.01f
+            setLineSpacing(0f, 1.05f)
+            setAutoSizeTextTypeUniformWithConfiguration(14, 26, 1, TypedValue.COMPLEX_UNIT_SP)
         }
-        card.addView(typed, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(6f).toInt() })
-        line.apply {
-            typeface = body
-            fontVariationSettings = "'wght' 500"
-            setTextColor(rose)
-            gravity = Gravity.CENTER
-            maxLines = 2
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            text = "${Characters.name(character)}: ${Lines.CHEEKY.random()}"
-        }
-        card.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f).toInt() })
+        card.addView(typed, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8f).toInt() })
         val open = TextView(context).apply {
-            typeface = titleFont
-            setTextColor(gold)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            letterSpacing = 0.06f
+            typeface = font
+            fontVariationSettings = "'wght' 600"
+            setTextColor(palette.accent)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             text = "Open my notes"
             gravity = Gravity.CENTER
-            setPadding(dp(18f).toInt(), dp(4f).toInt(), dp(18f).toInt(), dp(4f).toInt())
+            setPadding(dp(20f).toInt(), 0, dp(20f).toInt(), 0)
             background = GradientDrawable().apply {
-                setColor(0x33B0122E)
+                setColor((palette.accent and 0xFFFFFF) or 0x24000000)
                 cornerRadius = dp(20f)
-                setStroke(dp(1f).toInt(), gold)
             }
             isClickable = true
             setOnClickListener {
@@ -118,7 +101,7 @@ class NoteView(
                 onOpen()
             }
         }
-        card.addView(open, LinearLayout.LayoutParams(-2, dp(40f).toInt()).apply { topMargin = dp(8f).toInt() })
+        card.addView(open, LinearLayout.LayoutParams(-2, dp(40f).toInt()).apply { topMargin = dp(10f).toInt() })
 
         val m = resources.displayMetrics
         val side = min(m.widthPixels * 0.78f, dp(360f)).toInt()
@@ -188,7 +171,6 @@ class NoteView(
 
     private fun poke() {
         if (leaving) return
-        line.text = "${Characters.name(sprite.character)}: ${Lines.POKES.random()}"
         ObjectAnimator.ofFloat(card, ROTATION, 0f, -5f, 5f, -5f, 5f, -3f, 0f).apply {
             duration = 700
             start()
@@ -203,7 +185,6 @@ class NoteView(
         main.removeCallbacksAndMessages(null)
         typedCount = text.length
         renderTyped()
-        line.text = "${Characters.name(sprite.character)}: ${Lines.GOODBYES.random()}"
         poof()
         sprite.visibility = INVISIBLE
         main.postDelayed({
@@ -222,8 +203,8 @@ class NoteView(
         val me = IntArray(2).also { getLocationInWindow(it) }
         val cx = loc[0] - me[0] + sprite.width / 2f
         val cy = loc[1] - me[1] + sprite.height / 2f
-        // the spirit dissolves into sparks of red light
-        val colors = listOf(0xFFFF8A96, 0xFFE2475B, 0xFFB0122E, 0xFFD9B779, 0xFFFFD9DD).map { it.toInt() }
+        // the spirit dissolves into sparks of its own light
+        val colors = listOf(palette.glowLight, palette.glow, palette.accent, palette.glowDeep).map { it or 0xFF000000.toInt() }
         repeat(18) { i ->
             val size = dp(Random.nextDouble(4.0, 9.0).toFloat()).toInt()
             val p = View(context).apply {

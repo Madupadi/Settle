@@ -18,11 +18,12 @@ Live: https://nudge-gold.vercel.app
 `android/` holds a native Kotlin app that pops your notes up **outside** the app, like an alarm clock that picks its own time.
 
 - Write a note, pick a spirit animal and how often it comes back: X times every N days, weeks, months or years (once a day, every 3 days, once a month, twice a year...). Optional allowed hours and quiet hours. Notes are stored on the phone.
-- **Spirit animals:** a honey badger, lion, elephant, giraffe and cheetah drawn in code as glowing deep-red light, with a slow float, breathing glow and drifting sparks on the note. Original artwork, no third-party images.
+- **Spirit animals:** a honey badger, lion, elephant, giraffe and cheetah drawn in code as glowing light, with a slow float, breathing glow and drifting sparks on the note. Original artwork, no third-party images.
+- **Colour themes:** the round swatch at the top of Home opens Settings: Ember (deep red), Graphite (dark grey and blue), Sand (light beige and terracotta) or Sage (light grey-green). The spirits glow in the theme colour. Text is set in Manrope.
 - Close the app. A random time inside each period is chosen and an alarm (10-minute window, no exact-alarm permission) wakes Nudge, also after reboot.
 - **Home screen:** with *Display over other apps* on, a square note sits on screen and everything around it is blurred (Android 12+, dimmed on older phones). A due note pops up right after you unlock, or when you close an app and land on the home screen. With *Usage access* on, it waits while another app is open. A small ongoing "ready" notification keeps this watcher alive; you can hide it in Settings.
-- **Lock screen (optional, off by default):** with notifications and *full-screen notifications* allowed, the note appears over the lock screen the same way, or as a lock-screen notification. When off, notes wait for the unlock.
-- Only tapping the note sends it away (a burst of red sparks + goodbye). Outside taps and Back do nothing. *Open my notes* on the note jumps to the notes list.
+- **Lock screen (optional, off by default, in Settings):** with notifications and *full-screen notifications* allowed, the note appears over the lock screen the same way, or as a lock-screen notification. When off, notes wait for the unlock.
+- Only tapping the note sends it away (the spirit bursts into sparks). Outside taps and Back do nothing. *Open my notes* on the note jumps to the notes list.
 - **My notes:** edit any part of a note, pause, archive (kept, never pops up) or restore, and delete.
 - **Offline and private:** no account, no sign-in, no internet permission. Everything stays on the phone.
 

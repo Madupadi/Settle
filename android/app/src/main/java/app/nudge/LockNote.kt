@@ -51,7 +51,7 @@ object Notifier {
         )
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("${Characters.name(who)} has a note for you")
+            .setContentTitle("A note for you")
             .setContentText(r.text)
             .setStyle(Notification.BigTextStyle().bigText(r.text))
             .setCategory(Notification.CATEGORY_REMINDER)
