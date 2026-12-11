@@ -32,7 +32,16 @@ object Delivery {
     /** Shows the longest-waiting due reminder; after it's dismissed the next due one follows 3s later. */
     fun deliverDue(context: Context, queued: Boolean = false) {
         val app = context.applicationContext
-        if (Popper.isShowing()) return
+        if (Popper.isShowing() || LockNoteActivity.showing) return
+        Notifier.activeId(app)?.let { waiting ->
+            // A note is already waiting on the lock screen / in the shade; once the phone is free, pop it up properly.
+            val w = ReminderStore.get(app, waiting)
+            if (w == null) Notifier.cancel(app)
+            else {
+                if (screenFree(app) && Popper.show(app, w.text, w.character) { onDismissed(app, w.id) }) Notifier.cancel(app)
+                return
+            }
+        }
         val sinceDismiss = System.currentTimeMillis() - lastDismissAt(app)
         if (!queued && sinceDismiss < COOLDOWN_MS) {
             Scheduler.reschedule(app)
@@ -43,8 +52,8 @@ object Delivery {
             Scheduler.reschedule(app)
             return
         }
-        val shown = screenFree(app) && Popper.show(app, r.text, r.character) { onDismissed(app, r.id) }
-        if (!shown) Scheduler.retryLater(app)
+        if (screenFree(app) && Popper.show(app, r.text, r.character) { onDismissed(app, r.id) }) return
+        if (!Notifier.post(app, r)) Scheduler.retryLater(app)
     }
 
     fun onDismissed(context: Context, id: String) {
