@@ -1,13 +1,305 @@
 package app.nudge
 
+import android.Manifest
+import android.app.TimePickerDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { Text("Nudge") }
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Rose, onPrimary = Ink, background = Cream, surface = Color.White)) {
+                Surface(Modifier.fillMaxSize(), color = Cream) { App() }
+            }
+        }
+    }
+}
+
+
+
+@Composable
+fun App() {
+    val context = LocalContext.current
+    val reminders by ReminderStore.flow(context).collectAsState()
+    var editing by remember { mutableStateOf<Reminder?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) tick++ }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+
+    editing?.let { r ->
+        BackHandler { editing = null }
+        Editor(r, isNew = reminders.none { it.id == r.id }, onDone = { editing = null })
+        return
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(vertical = 16.dp),
+    ) {
+        item { Header() }
+        item { key(tick) { Permissions() } }
+        item {
+            Button(
+                onClick = { editing = Reminder() },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) { Text("+ New reminder", fontFamily = Pixel, fontSize = 26.sp) }
+        }
+        if (reminders.isEmpty()) item {
+            Text(
+                "No reminders yet. Add one, set how often, and close the app — your character will find you.",
+                fontFamily = Pixel, fontSize = 20.sp, color = Lilac,
+            )
+        }
+        items(reminders, key = { it.id }) { r -> ReminderCard(r, onEdit = { editing = r }) }
+    }
+}
+
+@Composable
+private fun Header() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PixelSprite("pip", "happy", 56.dp)
+            Spacer(Modifier.width(10.dp))
+            Text("Nudge", fontFamily = Pixel, fontSize = 52.sp, color = Ink)
+        }
+        Text(
+            "Notes that surprise you: set how often, close the app, and a cheeky pixel pal pops up with your note at a random moment.",
+            fontFamily = Pixel, fontSize = 21.sp, color = Ink, lineHeight = 22.sp,
+        )
+    }
+}
+
+@Composable
+private fun Permissions() {
+    val context = LocalContext.current
+    val overlay = Settings.canDrawOverlays(context)
+    val notif = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    val fsi = Build.VERSION.SDK_INT < 34 ||
+        context.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
+    if (overlay && notif && fsi) return
+    Card(colors = CardDefaults.cardColors(containerColor = Peach), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Let Nudge find you", fontFamily = Pixel, fontSize = 24.sp, color = Ink)
+            if (!overlay) PermRow("Pop up over your home screen", "Allow") {
+                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+            }
+            if (!notif) PermRow("Notifications (fallback & lock screen)", "Allow") {
+                (context as? ComponentActivity)?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+            }
+            if (!fsi && Build.VERSION.SDK_INT >= 34) PermRow("Show notes on the lock screen", "Allow") {
+                context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermRow(label: String, action: String, onClick: () -> kotlin.Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 15.sp, color = Ink)
+        FilledTonalButton(onClick = onClick) { Text(action) }
+    }
+}
+
+@Composable
+private fun ReminderCard(r: Reminder, onEdit: () -> kotlin.Unit) {
+    val context = LocalContext.current
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                PixelSprite(if (r.character == "random") "pip" else r.character, if (r.paused) "sleepy" else "happy", 40.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(r.text, fontFamily = Pixel, fontSize = 22.sp, color = if (r.paused) Lilac else Ink, lineHeight = 22.sp)
+                    Text(
+                        "${Characters.name(r.character)} · ${Schedule.describe(r)}",
+                        fontSize = 13.sp, color = Lilac,
+                    )
+                    Text(
+                        if (r.paused) "Paused · ${Schedule.ago(r.lastShownAt)}"
+                        else "${Schedule.ago(r.lastShownAt)} · ${Schedule.until(r.nextDueAt)}",
+                        fontSize = 13.sp, color = Lilac,
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onEdit) { Text("Edit") }
+                TextButton(onClick = { Actions.setPaused(context, r, !r.paused) }) { Text(if (r.paused) "Resume" else "Pause") }
+                TextButton(onClick = { Actions.delete(context, r.id) }) { Text("Delete", color = Color(0xFFC2416B)) }
+            }
+        }
+    }
+}
+
+private data class Preset(val label: String, val times: Int, val every: Int, val unit: Period)
+
+private val PRESETS = listOf(
+    Preset("Once a day", 1, 1, Period.DAY),
+    Preset("Twice a day", 2, 1, Period.DAY),
+    Preset("Every 3 days", 1, 3, Period.DAY),
+    Preset("Once a week", 1, 1, Period.WEEK),
+    Preset("Once a month", 1, 1, Period.MONTH),
+    Preset("Twice a year", 2, 1, Period.YEAR),
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Editor(initial: Reminder, isNew: Boolean, onDone: () -> kotlin.Unit) {
+    val context = LocalContext.current
+    var r by remember { mutableStateOf(initial) }
+    var quiet by remember { mutableStateOf(initial.quietStart != null) }
+    var allDay by remember { mutableStateOf(initial.windowStart == initial.windowEnd) }
+
+    fun pickTime(current: Int, set: (Int) -> kotlin.Unit) =
+        TimePickerDialog(context, { _, h, m -> set(h * 60 + m) }, current / 60, current % 60, true).show()
+
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(if (isNew) "New reminder" else "Edit reminder", fontFamily = Pixel, fontSize = 36.sp, color = Ink)
+
+        OutlinedTextField(
+            value = r.text, onValueChange = { r = r.copy(text = it.take(280)) },
+            label = { Text("What should it say?") },
+            placeholder = { Text("A saying, a goal, or a self-care note") },
+            textStyle = LocalTextStyle.current.copy(fontFamily = Pixel, fontSize = 24.sp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
+        )
+
+        Section("Who delivers it")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf("random") + Characters.IDS).forEach { id ->
+                FilterChip(
+                    selected = r.character == id, onClick = { r = r.copy(character = id) },
+                    label = { Text(Characters.name(id)) },
+                    leadingIcon = { PixelSprite(if (id == "random") "pip" else id, if (id == "random") "surprised" else "happy", 24.dp) },
+                )
+            }
+        }
+
+        Section("How often")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PRESETS.forEach { p ->
+                FilterChip(
+                    selected = r.times == p.times && r.every == p.every && r.unit == p.unit,
+                    onClick = { r = r.copy(times = p.times, every = p.every, unit = p.unit) },
+                    label = { Text(p.label) },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Stepper(r.times, 1..24) { r = r.copy(times = it) }
+            Text(if (r.times == 1) " time every " else " times every ", fontSize = 15.sp)
+            Stepper(r.every, 1..99) { r = r.copy(every = it) }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Period.entries.forEach { u ->
+                FilterChip(selected = r.unit == u, onClick = { r = r.copy(unit = u) },
+                    label = { Text(if (r.every == 1) u.label else u.plural) })
+            }
+        }
+        Text(Schedule.describe(r.copy(windowStart = 0, windowEnd = 0, quietStart = null)).substringBefore(" ·"), color = Lilac)
+
+        Section("Allowed hours")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Any time of day", Modifier.weight(1f))
+            Switch(checked = allDay, onCheckedChange = { allDay = it })
+        }
+        if (!allDay) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TimeButton("From", r.windowStart, Modifier.weight(1f)) { pickTime(r.windowStart) { m -> r = r.copy(windowStart = m) } }
+            TimeButton("To", r.windowEnd, Modifier.weight(1f)) { pickTime(r.windowEnd) { m -> r = r.copy(windowEnd = m) } }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Section("Quiet hours")
+                Text("Never pop up during these hours", fontSize = 13.sp, color = Lilac)
+            }
+            Switch(checked = quiet, onCheckedChange = { quiet = it })
+        }
+        if (quiet) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val qs = r.quietStart ?: 22 * 60
+            val qe = r.quietEnd ?: 7 * 60
+            TimeButton("From", qs, Modifier.weight(1f)) { pickTime(qs) { m -> r = r.copy(quietStart = m, quietEnd = qe) } }
+            TimeButton("To", qe, Modifier.weight(1f)) { pickTime(qe) { m -> r = r.copy(quietStart = qs, quietEnd = m) } }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onDone, Modifier.weight(1f).height(52.dp)) { Text("Cancel") }
+            Button(
+                enabled = r.text.isNotBlank(),
+                onClick = {
+                    var out = r.copy(text = r.text.trim())
+                    if (allDay) out = out.copy(windowStart = 0, windowEnd = 0)
+                    out = if (quiet) out.copy(quietStart = out.quietStart ?: 22 * 60, quietEnd = out.quietEnd ?: 7 * 60)
+                    else out.copy(quietStart = null, quietEnd = null)
+                    Actions.save(context, out, scheduleChanged = isNew || scheduleKey(out) != scheduleKey(initial))
+                    onDone()
+                },
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) { Text("Save", fontFamily = Pixel, fontSize = 24.sp) }
+        }
+    }
+}
+
+private fun scheduleKey(r: Reminder) = listOf(r.times, r.every, r.unit, r.windowStart, r.windowEnd, r.quietStart, r.quietEnd)
+
+@Composable
+private fun Section(title: String) = Text(title, fontFamily = Pixel, fontSize = 24.sp, color = Ink, fontWeight = FontWeight.Normal)
+
+@Composable
+private fun Stepper(value: Int, range: IntRange, onChange: (Int) -> kotlin.Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.background(Peach, RoundedCornerShape(12.dp)),
+    ) {
+        TextButton(onClick = { onChange((value - 1).coerceIn(range)) }) { Text("–", fontSize = 20.sp) }
+        Text("$value", fontFamily = Pixel, fontSize = 26.sp, color = Ink)
+        TextButton(onClick = { onChange((value + 1).coerceIn(range)) }) { Text("+", fontSize = 20.sp) }
+    }
+}
+
+@Composable
+private fun TimeButton(label: String, minutes: Int, modifier: Modifier, onClick: () -> kotlin.Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier.height(52.dp)) {
+        Text("$label ${Schedule.hhmm(minutes)}", fontFamily = Pixel, fontSize = 22.sp)
     }
 }
