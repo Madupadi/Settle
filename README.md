@@ -13,6 +13,18 @@ Live: https://nudge-gold.vercel.app
 - **Start Nudging**: built-in sayings at a random gap (default 5–30 min). Demo speed (15–45 s) also mixes in your active reminders.
 - **Keep screen on** (Screen Wake Lock) and an installable **PWA** that works offline for built-in sayings.
 
+## Android app
+
+`android/` holds a native Kotlin app that pops your notes up **outside** the app, like an alarm clock that picks its own time.
+
+- Write a note, pick a character and how often it comes back: X times every N days, weeks, months or years (once a day, every 3 days, once a month, twice a year...). Optional allowed hours and quiet hours. Notes are stored on the phone.
+- Close the app. A random time inside each period is chosen and an alarm (10-minute window, no exact-alarm permission) wakes Nudge, also after reboot.
+- **Home screen:** with *Display over other apps* on, the note takes a few blocks of the screen and everything behind is blurred (Android 12+, dimmed on older phones).
+- **Lock screen:** with notifications and *full-screen notifications* allowed, the note appears over the lock screen the same way. Otherwise it arrives as a lock-screen notification; tapping it opens the note.
+- Only tapping the note sends it away (pixel poof + goodbye). Outside taps and Back do nothing. Swiping the notification away counts as seen.
+
+Build: `cd android && ./gradlew assembleRelease` (JDK 17, Android SDK 35). The APK is at `android/app/build/outputs/apk/release/app-release.apk`.
+
 ## Stack
 Vite + vanilla JS, Supabase (Database + Auth), deployed on Vercel.
 
