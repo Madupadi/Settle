@@ -20,10 +20,10 @@ Live: https://nudge-gold.vercel.app
 - **Look:** black-and-white outline design, Fraunces headings and Inter text, a dot-in-a-square logo. First launch walks through the idea and the switches pop-ups need; *Review launch* replays it.
 - **Coming up:** every note and quiz in the order it will pop. Each card has *Show now* and a menu with Edit, Archive and Delete (Delete asks first and suggests archiving). Archived items live in Settings, where they can be restored or deleted.
 - **Notes:** optional title and text. *At set times* pops every day at one or more times; *Do it randomly* pops X times every N days, weeks, months or years inside a From/Until window.
-- **Quizzes:** add up to 5 photos, PDFs, Word, PowerPoint or text files (or just type a topic), pick how many questions per pop and when it pops. `api/quiz.js` on Vercel turns that into multiple-choice questions with Gemini; the key (`GEMINI_API_KEY`) stays on the server. Questions are stored on the phone.
+- **Quizzes:** add up to 5 photos, PDFs, Word, PowerPoint or text files (or just type a topic), pick how many questions per pop and when it pops. Questions are written **on the phone** by [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) (open weights, Apache 2.0) running with Google AI Edge [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM). The model is a one-time 2.6 GB download from Settings or the quiz editor; photos and scanned PDF pages go to the model as images, Word/PowerPoint/text and text PDFs as extracted text. Phones with 8 GB RAM are recommended. Questions are stored on the phone.
 - **Home screen:** with *Display over other apps* on, a pop card sits on screen and everything around it is blurred (Android 12+, dimmed on older phones). A due item pops up right after you unlock, or when you close an app and land on the home screen. With *Usage access* on, it waits while another app is open. A small ongoing "ready" notification keeps this watcher alive; you can hide it in Settings.
 - Only *Got it* on the card sends it away. Outside taps and Back do nothing. Quiz pops show feedback and an explanation for each answer.
-- **Offline and private:** no account or sign-in, and everything stays on the phone. Only making a quiz uses the internet.
+- **Offline and private:** no account or sign-in, and everything stays on the phone. The only internet use is the one-time quiz model download.
 
 Build: `cd android && ./gradlew assembleRelease` (JDK 17, Android SDK 35). The APK is at `android/app/build/outputs/apk/release/app-release.apk`.
 

@@ -5,13 +5,13 @@ import android.app.DownloadManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -36,6 +35,7 @@ import java.nio.ByteOrder
  * The model is downloaded once; after that quizzes are written with no internet.
  */
 object LocalAi {
+    private const val TAG = "NudgeAi"
     private const val FILE = "gemma-4-E2B-it.litertlm"
     private const val URL =
         "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/7fa1d78473894f7e736a21d920c3aa80f950c0db/$FILE"
@@ -137,48 +137,59 @@ object LocalAi {
         _state.value = s
     }
 
-    private val schema = """
-        {"type":"object","properties":{
-          "title":{"type":"string"},
-          "questions":{"type":"array","items":{"type":"object","properties":{
-            "q":{"type":"string"},
-            "options":{"type":"array","items":{"type":"string"}},
-            "answer":{"type":"integer"},
-            "explain":{"type":"string"}},
-            "required":["q","options","answer","explain"]}}},
-         "required":["title","questions"]}
-    """.trimIndent()
-
     private var mainGpu: Boolean? = null
     private var visionGpu: Boolean? = null
 
-    private fun engine(ctx: Context, withImages: Int): Engine {
-        val path = file(ctx).path
+    /** GPU first, CPU as fallback; a backend that fails anywhere in the run is not tried again. */
+    private fun run(ctx: Context, pics: List<Bitmap>, prompt: String, count: Int): String {
         val mains = mainGpu?.let { listOf(it) } ?: listOf(true, false)
-        val visions = if (withImages == 0) listOf(null) else visionGpu?.let { listOf(it) } ?: listOf(true, false)
+        val visions = if (pics.isEmpty()) listOf(null) else visionGpu?.let { listOf(it) } ?: listOf(true, false)
         var last: Throwable? = null
         for (m in mains) for (v in visions) {
-            val e = Engine(
-                EngineConfig(
-                    modelPath = path,
-                    backend = if (m) Backend.GPU() else Backend.CPU(),
-                    visionBackend = v?.let { if (it) Backend.GPU() else Backend.CPU() },
-                    maxNumTokens = 6144,
-                    maxNumImages = if (withImages > 0) withImages else null,
-                    cacheDir = ctx.cacheDir.path,
-                ),
-            )
+            var engine: Engine? = null
             try {
-                e.initialize()
+                engine = Engine(
+                    EngineConfig(
+                        modelPath = file(ctx).path,
+                        backend = if (m) Backend.GPU() else Backend.CPU(),
+                        visionBackend = v?.let { if (it) Backend.GPU() else Backend.CPU() },
+                        maxNumTokens = 6144,
+                        maxNumImages = if (pics.isNotEmpty()) pics.size else null,
+                        cacheDir = ctx.cacheDir.path,
+                    ),
+                ).also { it.initialize() }
+                val out = engine.createConversation(
+                    ConversationConfig(
+                        systemInstruction = Contents.of(
+                            "You write short multiple-choice quizzes that test real understanding. " +
+                                "Follow the requested format exactly and write nothing else.",
+                        ),
+                        samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.7),
+                        maxOutputToken = 110 * count + 60,
+                    ),
+                ).use { convo ->
+                    val parts = mutableListOf<Content>()
+                    pics.forEach { parts += Content.ImageBytes(tga(it)) }
+                    parts += Content.Text(prompt)
+                    val reply = convo.sendMessage(Contents.of(parts), extraContext = mapOf("enable_thinking" to false))
+                    reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                }
+                Log.d(TAG, "gpu=$m visionGpu=$v reply=${out.take(1500)}")
                 mainGpu = m
                 if (v != null) visionGpu = v
-                return e
+                return out
             } catch (t: Throwable) {
                 last = t
-                runCatching { e.close() }
+                Log.w(TAG, "gpu=$m visionGpu=$v failed", t)
+                if (t is OutOfMemoryError) break
+            } finally {
+                runCatching { engine?.close() }
             }
         }
-        throw IllegalStateException("The quiz maker couldn't start on this phone.", last)
+        error(
+            if (last is OutOfMemoryError) "This phone ran out of memory making the quiz. Try fewer photos."
+            else "The quiz maker couldn't run on this phone.",
+        )
     }
 
     /** Writes [count] multiple-choice questions from [topic] and the study material. */
@@ -186,63 +197,57 @@ object LocalAi {
         withContext(Dispatchers.IO) {
             if (_state.value != State.Ready) error("Download the quiz maker first.")
             busy.withLock {
-                val app = ctx.applicationContext
                 val pics = images.take(Quiz.MAX_IMAGES)
-                val engine = try { engine(app, pics.size) } catch (t: Throwable) {
-                    error(if (t.cause is OutOfMemoryError) "This phone ran out of memory making the quiz." else "The quiz maker couldn't start on this phone.")
-                }
-                try {
-                    engine.createConversation(
-                        ConversationConfig(
-                            systemInstruction = Contents.of(
-                                "You write short multiple-choice quizzes that test real understanding. " +
-                                    "Answer only with JSON that matches the requested shape.",
-                            ),
-                            samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.7),
-                            maxOutputToken = 140 * count + 120,
-                            enableResponseFormat = true,
-                        ),
-                    ).use { convo ->
-                        val parts = mutableListOf<Content>()
-                        pics.forEach { parts += Content.ImageBytes(tga(it)) }
-                        parts += Content.Text(prompt(topic, tag, count, text, pics.size))
-                        val reply = convo.sendMessage(
-                            Contents.of(parts),
-                            extraContext = mapOf("enable_thinking" to false),
-                            responseFormat = ResponseFormat.json(schema),
-                        )
-                        val out = reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
-                        parse(out, count)
-                    }
-                } finally {
-                    runCatching { engine.close() }
-                }
+                parse(run(ctx.applicationContext, pics, prompt(topic, tag, count, text, pics.size), count), count)
             }
         }
 
     private fun prompt(topic: String, tag: String, count: Int, text: String, pics: Int) = buildString {
+        val material = pics > 0 || text.isNotBlank()
         append("Write exactly $count multiple-choice questions")
-        if (pics > 0 || text.isNotBlank()) append(" based on the study material")
-        if (topic.isNotBlank()) append(if (pics > 0 || text.isNotBlank()) ", focusing on: $topic" else " about: $topic")
+        if (material) append(" that test the study material")
+        if (topic.isNotBlank()) append(if (material) ", focusing on: $topic" else " about: $topic")
         if (tag.isNotBlank()) append(" (subject: $tag)")
-        append(". Each question is under 25 words and has exactly 4 short options, one of them correct. ")
-        append("\"answer\" is the 0-based index of the correct option. \"explain\" is one short sentence. ")
-        append("\"title\" names the quiz in at most 5 words.")
-        if (text.isNotBlank()) append("\n\nStudy material:\n").append(text)
+        append(". Each question is under 25 words with 4 short options and exactly one correct option.\n")
+        append("Use exactly this format and nothing else:\n\n")
+        append("Title: <quiz name, at most 5 words>\n\n")
+        append("Q: <question>\nA) <option>\nB) <option>\nC) <option>\nD) <option>\nAnswer: <letter>\nWhy: <one short sentence>\n")
+        if (text.isNotBlank()) append("\nStudy material:\n").append(text)
     }
 
+    private val optionLine = Regex("""^\(?([A-Da-d])[).:]\s*(.+)$""")
+
     private fun parse(raw: String, count: Int): QuizResult {
-        val start = raw.indexOf('{')
-        val end = raw.lastIndexOf('}')
-        if (start < 0 || end <= start) error("The quiz came back empty. Try again.")
-        val json = runCatching { JSONObject(raw.substring(start, end + 1)) }.getOrElse { error("The quiz came out garbled. Try again.") }
-        val arr = json.optJSONArray("questions") ?: error("The quiz came back empty. Try again.")
-        val qs = (0 until arr.length()).mapNotNull { runCatching { Question.fromJson(arr.getJSONObject(it)) }.getOrNull() }
-            .filter { it.q.isNotBlank() && it.options.size >= 2 && it.answer in it.options.indices }
-            .map(::shuffled)
-            .take(count)
-        if (qs.isEmpty()) error("Couldn't make questions from that. Try clearer pages or a topic.")
-        return QuizResult(json.optString("title").take(60), qs)
+        val lines = raw.replace("**", "").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val title = lines.firstOrNull { it.startsWith("Title:", true) }?.substringAfter(':')?.trim().orEmpty()
+        val qs = mutableListOf<Question>()
+        var q: String? = null
+        val opts = mutableListOf<String>()
+        var answer = -1
+        var why = ""
+        fun flush() {
+            val text = q
+            if (text != null && opts.size >= 2 && answer in opts.indices) qs += Question(text, opts.toList(), answer, why)
+            q = null; opts.clear(); answer = -1; why = ""
+        }
+        for (l in lines) {
+            val m = optionLine.find(l)
+            when {
+                Regex("^(Q\\d*|\\d+)[:.)]\\s*", RegexOption.IGNORE_CASE).containsMatchIn(l) && m == null -> {
+                    flush(); q = l.replaceFirst(Regex("^(Q\\d*|\\d+)[:.)]\\s*", RegexOption.IGNORE_CASE), "").trim().takeIf { it.isNotEmpty() }
+                }
+                l.startsWith("Answer", true) -> {
+                    val letter = Regex("^\\W*([A-Da-d])\\b").find(l.substringAfter(':', l.drop(6)))?.groupValues?.get(1)?.uppercase()
+                    answer = letter?.let { it[0] - 'A' } ?: -1
+                }
+                l.startsWith("Why", true) || l.startsWith("Explanation", true) -> why = l.substringAfter(':').trim()
+                m != null && q != null && opts.size < 4 -> opts += m.groupValues[2].trim()
+            }
+        }
+        flush()
+        val out = qs.filter { it.q.length > 3 }.map(::shuffled).take(count)
+        if (out.isEmpty()) error("Couldn't make questions from that. Try clearer pages or a topic.")
+        return QuizResult(title.take(60), out)
     }
 
     /** Small models favour the first option; mix the options so the answer moves around. */
