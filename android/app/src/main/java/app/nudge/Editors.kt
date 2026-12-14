@@ -275,7 +275,7 @@ fun QuizEditor(initial: Reminder, isNew: Boolean, onClose: () -> Unit, onSaved: 
                         busy = true
                         scope.launch {
                             runCatching {
-                                Quiz.generate(context, r.text.trim(), r.tag.trim(), (r.perPop * 4).coerceIn(5, 12), materials.toList())
+                                Quiz.generate(context, r.text.trim(), r.tag.trim(), (r.perPop * 4).coerceIn(4, 8), materials.toList())
                             }.onSuccess { res ->
                                 val out = r.copy(
                                     text = r.text.trim(), tag = r.tag.trim(), questions = res.questions, cursor = 0,
@@ -315,7 +315,7 @@ fun ModelCard(ai: LocalAi.State) {
         Label("Quiz maker")
         when (ai) {
             LocalAi.State.Ready -> {
-                Body("Gemma 4 is on this phone (${gb(LocalAi.SIZE)} GB). Quizzes are written offline.")
+                Body("The quiz maker is on this phone (${gb(LocalAi.SIZE)} GB). Quizzes are written offline.")
                 Pill("Remove to free space", { LocalAi.remove(context) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Delete, height = 40.dp, fontSize = 13.sp)
             }
             is LocalAi.State.Downloading -> {
@@ -326,8 +326,8 @@ fun ModelCard(ai: LocalAi.State) {
                 Pill("Cancel download", { LocalAi.cancel(context) }, Modifier.fillMaxWidth(), height = 40.dp, fontSize = 13.sp)
             }
             else -> {
-                Body("Quizzes are written on this phone by Gemma 4, Google's open model. It's a one-time ${gb(LocalAi.SIZE)} GB download (Wi-Fi recommended); after that no internet is needed.")
-                if (LocalAi.lowMemory(context)) Body("This phone has under 6 GB of memory, so making a quiz may be slow or fail.", color = Ink)
+                Body("Quizzes are written on this phone by Qwen3, an open model. It's a one-time ${gb(LocalAi.SIZE)} GB download (Wi-Fi recommended); after that no internet is needed.")
+                if (LocalAi.lowMemory(context)) Body("This phone has under 4 GB of memory, so making a quiz may be slow or fail.", color = Ink)
                 if (ai is LocalAi.State.Failed) Text(ai.message, fontFamily = Sans, fontSize = 13.sp, color = Ink, fontWeight = FontWeight.SemiBold)
                 Pill("Download (${gb(LocalAi.SIZE)} GB)", { LocalAi.download(context) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Download, height = 40.dp, fontSize = 13.sp, filled = true)
             }

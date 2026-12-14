@@ -12,7 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.zip.ZipInputStream
 
-/** One piece of study material: extracted text, or page images for the model to look at. */
+/** One piece of study material: extracted text, or photos/scanned pages whose words are read on the phone. */
 data class Material(val name: String, val text: String = "", val images: List<Bitmap> = emptyList()) {
     val isText get() = images.isEmpty()
 }
@@ -22,9 +22,9 @@ data class QuizResult(val title: String, val questions: List<Question>)
 /** Turns study material into quiz questions, entirely on the phone. */
 object Quiz {
     const val MAX_ITEMS = 5
-    const val MAX_IMAGES = 4
-    private const val MAX_TEXT = 12_000
-    private const val IMAGE_SIDE = 896
+    private const val MAX_PAGES = 8
+    private const val MAX_TEXT = 8_000
+    private const val IMAGE_SIDE = 1600
 
     suspend fun load(context: Context, uri: Uri): Material = withContext(Dispatchers.IO) {
         val cr = context.contentResolver
@@ -51,10 +51,13 @@ object Quiz {
     fun fromBitmap(name: String, bmp: Bitmap) = Material(name, images = listOf(scaled(bmp)))
 
     suspend fun generate(context: Context, topic: String, tag: String, count: Int, materials: List<Material>): QuizResult {
-        val text = materials.filter { it.text.isNotBlank() }
-            .joinToString("\n\n") { "[${it.name}]\n${it.text}" }
+        val text = withContext(Dispatchers.Default) {
+            materials.map { m -> m.name to (m.text.ifBlank { Ocr.read(m.images) }) }
+        }.filter { it.second.isNotBlank() }
+            .joinToString("\n\n") { "[${it.first}]\n${it.second}" }
             .take(MAX_TEXT)
-        return LocalAi.quiz(context, topic, tag, count, text, materials.flatMap { it.images })
+        if (text.isBlank() && topic.isBlank()) error("No words found in that material. Try a clearer photo or type a topic.")
+        return LocalAi.quiz(context, topic, tag, count, text)
     }
 
     private fun guessMime(s: String) = when {
@@ -78,7 +81,7 @@ object Quiz {
         return if (s >= 1f) bmp else Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt(), (bmp.height * s).toInt(), true)
     }
 
-    /** Uses the PDF's own text where Android can read it, otherwise looks at the first pages. */
+    /** Uses the PDF's own text where Android can read it, otherwise reads the words on the first pages. */
     private fun pdf(context: Context, uri: Uri, name: String): Material {
         val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Couldn't open $name")
         PdfRenderer(fd).use { pdf ->
@@ -90,7 +93,7 @@ object Quiz {
                 }
                 if (text.trim().length > 200) return Material(name, text.toString().trim().take(MAX_TEXT))
             }
-            val pages = (0 until minOf(pdf.pageCount, MAX_IMAGES)).map { i ->
+            val pages = (0 until minOf(pdf.pageCount, MAX_PAGES)).map { i ->
                 pdf.openPage(i).use { p ->
                     val s = IMAGE_SIDE.toFloat() / maxOf(p.width, p.height)
                     Bitmap.createBitmap((p.width * s).toInt().coerceAtLeast(1), (p.height * s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {

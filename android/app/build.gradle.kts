@@ -12,8 +12,8 @@ android {
         applicationId = "app.nudge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 4
+        versionName = "2.2"
     }
 
     buildTypes {
@@ -44,6 +44,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
 
 kotlin {

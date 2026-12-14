@@ -3,7 +3,6 @@ package app.nudge
 import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
@@ -25,21 +24,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
- * The on-device quiz writer: Gemma 4 E2B (Apache 2.0) run with Google AI Edge LiteRT-LM.
+ * The on-device quiz writer: Qwen3 1.7B (Apache 2.0) run with Google AI Edge LiteRT-LM.
  * The model is downloaded once; after that quizzes are written with no internet.
  */
 object LocalAi {
     private const val TAG = "NudgeAi"
-    private const val FILE = "gemma-4-E2B-it.litertlm"
+    private const val FILE = "Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm"
     private const val URL =
-        "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/7fa1d78473894f7e736a21d920c3aa80f950c0db/$FILE"
-    const val SIZE = 2_583_085_056L
+        "https://huggingface.co/litert-community/Qwen3-1.7B/resolve/3e71fdc616e563401dead2e0992fbf39c79390f6/$FILE"
+    const val SIZE = 977_184_032L
+    private val OLD_FILES = listOf("gemma-4-E2B-it.litertlm")
     private const val KEY_DOWNLOAD = "model_download"
 
     sealed interface State {
@@ -59,15 +56,16 @@ object LocalAi {
     private fun dm(ctx: Context) = ctx.getSystemService(DownloadManager::class.java)
     private fun prefs(ctx: Context) = ReminderStore.prefs(ctx)
 
-    /** Under about 6 GB of RAM the model may not load or may be very slow. */
+    /** Under about 4 GB of RAM the model may not load or may be very slow. */
     fun lowMemory(ctx: Context): Boolean {
         val info = ActivityManager.MemoryInfo()
         ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
-        return info.totalMem < 5_500_000_000L
+        return info.totalMem < 3_500_000_000L
     }
 
     fun refresh(ctx: Context) {
         val app = ctx.applicationContext
+        OLD_FILES.forEach { File(file(app).parentFile, it).delete() }
         val id = prefs(app).getLong(KEY_DOWNLOAD, -1)
         if (id >= 0) { watch(app, id); return }
         _state.value = if (file(app).length() == SIZE) State.Ready else State.Missing
@@ -79,7 +77,7 @@ object LocalAi {
         val f = file(app).also { it.parentFile?.mkdirs(); it.delete() }
         val req = DownloadManager.Request(Uri.parse(URL))
             .setTitle("nudge quiz maker")
-            .setDescription("Gemma 4, about 2.6 GB. Needed once.")
+            .setDescription("Qwen3, about 1 GB. Needed once.")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationUri(Uri.fromFile(f))
         val id = dm(app).enqueue(req)
@@ -121,7 +119,7 @@ object LocalAi {
                     }
                     row.first == DownloadManager.STATUS_FAILED -> {
                         dm(app).remove(id)
-                        finish(app, State.Failed("The download failed. Check your connection and space (2.6 GB), then try again."))
+                        finish(app, State.Failed("The download failed. Check your connection and space (1 GB), then try again."))
                         return@launch
                     }
                     else -> _state.value = State.Downloading(row.second.coerceAtLeast(0), if (row.third > 0) row.third else SIZE)
@@ -137,24 +135,19 @@ object LocalAi {
         _state.value = s
     }
 
-    private var mainGpu: Boolean? = null
-    private var visionGpu: Boolean? = null
+    private var useGpu: Boolean? = null
 
     /** GPU first, CPU as fallback; a backend that fails anywhere in the run is not tried again. */
-    private fun run(ctx: Context, pics: List<Bitmap>, prompt: String, count: Int): String {
-        val mains = mainGpu?.let { listOf(it) } ?: listOf(true, false)
-        val visions = if (pics.isEmpty()) listOf(null) else visionGpu?.let { listOf(it) } ?: listOf(true, false)
+    private fun run(ctx: Context, prompt: String, count: Int): String {
         var last: Throwable? = null
-        for (m in mains) for (v in visions) {
+        for (gpu in useGpu?.let { listOf(it) } ?: listOf(true, false)) {
             var engine: Engine? = null
             try {
                 engine = Engine(
                     EngineConfig(
                         modelPath = file(ctx).path,
-                        backend = if (m) Backend.GPU() else Backend.CPU(),
-                        visionBackend = v?.let { if (it) Backend.GPU() else Backend.CPU() },
-                        maxNumTokens = 6144,
-                        maxNumImages = if (pics.isNotEmpty()) pics.size else null,
+                        backend = if (gpu) Backend.GPU() else Backend.CPU(),
+                        maxNumTokens = 4096,
                         cacheDir = ctx.cacheDir.path,
                     ),
                 ).also { it.initialize() }
@@ -168,42 +161,35 @@ object LocalAi {
                         maxOutputToken = 110 * count + 60,
                     ),
                 ).use { convo ->
-                    val parts = mutableListOf<Content>()
-                    pics.forEach { parts += Content.ImageBytes(tga(it)) }
-                    parts += Content.Text(prompt)
-                    val reply = convo.sendMessage(Contents.of(parts), extraContext = mapOf("enable_thinking" to false))
+                    val reply = convo.sendMessage(Contents.of(Content.Text(prompt)), extraContext = mapOf("enable_thinking" to false))
                     reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
                 }
-                Log.d(TAG, "gpu=$m visionGpu=$v reply=${out.take(1500)}")
-                mainGpu = m
-                if (v != null) visionGpu = v
+                Log.d(TAG, "gpu=$gpu reply=${out.take(1500)}")
+                useGpu = gpu
                 return out
             } catch (t: Throwable) {
                 last = t
-                Log.w(TAG, "gpu=$m visionGpu=$v failed", t)
+                Log.w(TAG, "gpu=$gpu failed", t)
                 if (t is OutOfMemoryError) break
             } finally {
                 runCatching { engine?.close() }
             }
         }
         error(
-            if (last is OutOfMemoryError) "This phone ran out of memory making the quiz. Try fewer photos."
+            if (last is OutOfMemoryError) "This phone ran out of memory making the quiz. Try less material."
             else "The quiz maker couldn't run on this phone.",
         )
     }
 
     /** Writes [count] multiple-choice questions from [topic] and the study material. */
-    suspend fun quiz(ctx: Context, topic: String, tag: String, count: Int, text: String, images: List<Bitmap>): QuizResult =
+    suspend fun quiz(ctx: Context, topic: String, tag: String, count: Int, text: String): QuizResult =
         withContext(Dispatchers.IO) {
             if (_state.value != State.Ready) error("Download the quiz maker first.")
-            busy.withLock {
-                val pics = images.take(Quiz.MAX_IMAGES)
-                parse(run(ctx.applicationContext, pics, prompt(topic, tag, count, text, pics.size), count), count)
-            }
+            busy.withLock { parse(run(ctx.applicationContext, prompt(topic, tag, count, text), count), count) }
         }
 
-    private fun prompt(topic: String, tag: String, count: Int, text: String, pics: Int) = buildString {
-        val material = pics > 0 || text.isNotBlank()
+    private fun prompt(topic: String, tag: String, count: Int, text: String) = buildString {
+        val material = text.isNotBlank()
         append("Write exactly $count multiple-choice questions")
         if (material) append(" that test the study material")
         if (topic.isNotBlank()) append(if (material) ", focusing on: $topic" else " about: $topic")
@@ -219,7 +205,7 @@ object LocalAi {
 
     private fun parse(raw: String, count: Int): QuizResult {
         val lines = raw.replace("**", "").lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val title = lines.firstOrNull { it.startsWith("Title:", true) }?.substringAfter(':')?.trim().orEmpty()
+        val title = lines.firstOrNull { it.startsWith("Title:", true) }?.substringAfter(':')?.trim()?.trim('<', '>', ' ').orEmpty()
         val qs = mutableListOf<Question>()
         var q: String? = null
         val opts = mutableListOf<String>()
@@ -227,7 +213,8 @@ object LocalAi {
         var why = ""
         fun flush() {
             val text = q
-            if (text != null && opts.size >= 2 && answer in opts.indices) qs += Question(text, opts.toList(), answer, why)
+            val unique = opts.map { it.lowercase() }.distinct().size == opts.size
+            if (text != null && opts.size >= 3 && unique && answer in opts.indices) qs += Question(text, opts.toList(), answer, why)
             q = null; opts.clear(); answer = -1; why = ""
         }
         for (l in lines) {
@@ -255,22 +242,4 @@ object LocalAi {
         val order = q.options.indices.shuffled()
         return q.copy(options = order.map { q.options[it] }, answer = order.indexOf(q.answer))
     }
-
-    /** LiteRT-LM takes raw images as uncompressed 32-bit TGA. */
-    private fun tga(src: Bitmap): ByteArray {
-        val bmp = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
-        val w = bmp.width
-        val h = bmp.height
-        val px = IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
-        val out = ByteArray(20 + w * h * 4)
-        out[0] = 2; out[2] = 2
-        out[12] = (w and 0xFF).toByte(); out[13] = (w shr 8 and 0xFF).toByte()
-        out[14] = (h and 0xFF).toByte(); out[15] = (h shr 8 and 0xFF).toByte()
-        out[16] = 32; out[17] = 0x28
-        ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).apply { position(20) }.asIntBuffer().put(px)
-        return out
-    }
-
-    @Suppress("unused")
-    private fun jpeg(b: Bitmap) = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
 }
