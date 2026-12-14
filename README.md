@@ -15,16 +15,15 @@ Live: https://nudge-gold.vercel.app
 
 ## Android app
 
-`android/` holds a native Kotlin app that pops your notes up **outside** the app, like an alarm clock that picks its own time.
+`android/` holds a native Kotlin app that pops your notes and quizzes up **outside** the app, like an alarm clock that picks its own time.
 
-- Write a note, pick a spirit animal and how often it comes back: X times every N days, weeks, months or years (once a day, every 3 days, once a month, twice a year...). Optional allowed hours. Notes are stored on the phone.
-- **Spirit animals:** honey badger, lion, elephant, giraffe and cheetah painted as spirits made of strands of light, mist and sparks (AI-generated artwork in `android/app/src/main/res/drawable-nodpi/spirit_*.webp`, light stored in the alpha channel). Each is tinted to the theme once (white-hot core with coloured edges in Ember, deep coloured light in Sand and Royal). A mesh warp makes the body itself move: it breathes, nods, swishes its tail and shifts from leg to leg (the giraffe sways its neck, the elephant swings its trunk and fans its ears), while it floats, shimmers and sheds rising motes.
-- **Colour themes:** the round swatch at the top of Home opens Settings: Ember (dark, deep red), Sand (light beige and terracotta) or Royal (light, royal blue). The spirits glow in the theme colour. Text is set in Manrope.
-- Close the app. A random time inside each period is chosen and an alarm (10-minute window, no exact-alarm permission) wakes Nudge, also after reboot.
-- **Home screen:** with *Display over other apps* on, a square note sits on screen and everything around it is blurred (Android 12+, dimmed on older phones). A due note pops up right after you unlock, or when you close an app and land on the home screen. With *Usage access* on, it waits while another app is open. A small ongoing "ready" notification keeps this watcher alive; you can hide it in Settings.
-- Only tapping the note sends it away (the spirit bursts into sparks). Outside taps and Back do nothing. *Open my notes* on the note jumps to the notes list.
-- **My notes:** edit any part of a note, pause, archive (kept, never pops up) or restore, and delete.
-- **Offline and private:** no account, no sign-in, no internet permission. Everything stays on the phone.
+- **Look:** black-and-white outline design, Fraunces headings and Inter text, a dot-in-a-square logo. First launch walks through the idea and the switches pop-ups need; *Review launch* replays it.
+- **Coming up:** every note and quiz in the order it will pop. Each card has *Show now* and a menu with Edit, Archive and Delete (Delete asks first and suggests archiving). Archived items live in Settings, where they can be restored or deleted.
+- **Notes:** optional title and text. *At set times* pops every day at one or more times; *Do it randomly* pops X times every N days, weeks, months or years inside a From/Until window.
+- **Quizzes:** add up to 5 photos, PDFs, Word, PowerPoint or text files (or just type a topic), pick how many questions per pop and when it pops. `api/quiz.js` on Vercel turns that into multiple-choice questions with Gemini; the key (`GEMINI_API_KEY`) stays on the server. Questions are stored on the phone.
+- **Home screen:** with *Display over other apps* on, a pop card sits on screen and everything around it is blurred (Android 12+, dimmed on older phones). A due item pops up right after you unlock, or when you close an app and land on the home screen. With *Usage access* on, it waits while another app is open. A small ongoing "ready" notification keeps this watcher alive; you can hide it in Settings.
+- Only *Got it* on the card sends it away. Outside taps and Back do nothing. Quiz pops show feedback and an explanation for each answer.
+- **Offline and private:** no account or sign-in, and everything stays on the phone. Only making a quiz uses the internet.
 
 Build: `cd android && ./gradlew assembleRelease` (JDK 17, Android SDK 35). The APK is at `android/app/build/outputs/apk/release/app-release.apk`.
 
