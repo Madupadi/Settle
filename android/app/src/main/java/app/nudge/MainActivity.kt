@@ -309,7 +309,7 @@ private fun ReminderCard(r: Reminder, actions: CardActions) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).border(1.dp, Ink, CircleShape))
             Caps(
-                if (r.archived) "Archived" else Schedule.describe(r) + if (r.isQuiz) " · ${r.questions.size} questions" else "",
+                if (r.archived) "Archived" else Schedule.describe(r) + if (r.isQuiz) " · ${r.questions.size} question" + if (r.questions.size == 1) "" else "s" else "",
                 Modifier.weight(1f).padding(start = 8.dp, end = 8.dp), size = 10.5.sp,
             )
             if (!r.archived) Pill("Show now", { actions.showNow(r) }, height = 32.dp, fontSize = 12.5.sp)

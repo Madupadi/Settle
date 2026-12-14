@@ -259,7 +259,7 @@ fun QuizEditor(initial: Reminder, isNew: Boolean, onClose: () -> Unit, onSaved: 
             Gap()
             if (needsNew && ai !is LocalAi.State.Ready) { ModelCard(ai); Gap() }
             problem?.let { Text(it, fontFamily = Sans, fontSize = 13.sp, color = Ink, fontWeight = FontWeight.SemiBold) }
-            if (!needsNew) Text("${r.questions.size} questions ready.", fontFamily = Sans, fontSize = 13.sp, color = Muted)
+            if (!needsNew) Text("${r.questions.size} question${if (r.questions.size == 1) "" else "s"} ready.", fontFamily = Sans, fontSize = 13.sp, color = Muted)
             Pill(
                 when {
                     busy -> "Writing on your phone…"
@@ -283,7 +283,7 @@ fun QuizEditor(initial: Reminder, isNew: Boolean, onClose: () -> Unit, onSaved: 
                                 )
                                 Actions.save(context, out, scheduleChanged = isNew || scheduleKey(out) != scheduleKey(initial))
                                 busy = false
-                                onSaved("Quiz set. ${res.questions.size} questions ready.")
+                                onSaved("Quiz set. ${res.questions.size} question${if (res.questions.size == 1) "" else "s"} ready.")
                             }.onFailure {
                                 busy = false
                                 problem = it.message ?: "Something went wrong. Try again."

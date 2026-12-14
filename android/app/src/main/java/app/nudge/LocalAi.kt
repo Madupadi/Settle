@@ -136,6 +136,7 @@ object LocalAi {
     }
 
     private var useGpu: Boolean? = null
+    private val answerLine = Regex("^\\W*Answer\\W*[A-Da-d]\\b", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
     /** GPU first, CPU as fallback; a backend that fails anywhere in the run is not tried again. */
     private fun run(ctx: Context, prompt: String, count: Int): String {
@@ -161,8 +162,14 @@ object LocalAi {
                         maxOutputToken = 110 * count + 60,
                     ),
                 ).use { convo ->
-                    val reply = convo.sendMessage(Contents.of(Content.Text(prompt)), extraContext = mapOf("enable_thinking" to false))
-                    reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                    fun ask(msg: String) = convo.sendMessage(Contents.of(Content.Text(msg)), extraContext = mapOf("enable_thinking" to false))
+                        .contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                    var raw = ask(prompt)
+                    repeat(2) {
+                        val missing = count - answerLine.findAll(raw).count()
+                        if (missing > 0) raw += "\n\n" + ask("Write $missing more different questions about the same material, in exactly the same format. No title.")
+                    }
+                    raw
                 }
                 Log.d(TAG, "gpu=$gpu reply=${out.take(1500)}")
                 useGpu = gpu
