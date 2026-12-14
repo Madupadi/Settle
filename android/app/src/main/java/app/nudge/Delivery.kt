@@ -56,7 +56,7 @@ object Delivery {
                 Watch.kick(app)
                 Scheduler.retryLater(app)
             }
-            !Popper.show(app, r.text, r.character) { onDismissed(app, r.id) } -> Scheduler.retryLater(app)
+            !Popper.show(app, PopContent.of(r)) { onDismissed(app, r.id) } -> Scheduler.retryLater(app)
         }
     }
 
@@ -67,13 +67,6 @@ object Delivery {
         main.postDelayed({ deliverDue(context, queued = true) }, QUEUE_GAP_MS)
     }
 
-    /** "Try it now": a pal pops up a few seconds later, even over the home screen. */
-    fun tryNow(context: Context, delayMs: Long = 5_000): Boolean {
-        val app = context.applicationContext
-        if (!Popper.canOverlay(app)) return false
-        val mine = ReminderStore.all(app).filter { !it.paused && !it.archived }
-        val text = if (mine.isNotEmpty() && Math.random() < 0.5) mine.random().text else Lines.SAMPLES.random()
-        main.postDelayed({ Popper.show(app, text, "random") {} }, delayMs)
-        return true
-    }
+    /** "Show now": pops this note up straight away without counting it as shown. */
+    fun showNow(context: Context, r: Reminder): Boolean = Popper.show(context.applicationContext, PopContent.of(r)) {}
 }
