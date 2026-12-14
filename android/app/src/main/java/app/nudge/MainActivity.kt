@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -215,7 +217,7 @@ private fun Home(items: List<Reminder>, tick: Int, actions: CardActions, onPrevi
 
 @Composable
 private fun SettingsScreen(tick: Int, onArchive: () -> Unit) {
-    Column(pagePad.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(pagePad.verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         PageTitle("Settings")
         Spacer(Modifier.height(6.dp))
         Text("Archive", fontFamily = SerifTitle, fontSize = 16.sp, color = Ink)
@@ -223,6 +225,12 @@ private fun SettingsScreen(tick: Int, onArchive: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text("Pop-ups", fontFamily = SerifTitle, fontSize = 16.sp, color = Ink)
         key(tick) { Permissions() }
+        Spacer(Modifier.height(8.dp))
+        Text("Quizzes", fontFamily = SerifTitle, fontSize = 16.sp, color = Ink)
+        val context = LocalContext.current
+        val ai by LocalAi.state.collectAsState()
+        LaunchedEffect(Unit) { LocalAi.refresh(context) }
+        ModelCard(ai)
     }
 }
 
