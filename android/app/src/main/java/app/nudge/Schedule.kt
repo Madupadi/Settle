@@ -10,9 +10,8 @@ object Schedule {
     fun inRange(m: Int, start: Int, end: Int) =
         if (start == end) true else if (start < end) m in start until end else m >= start || m < end
 
-    fun minuteAllowed(r: Reminder, m: Int): Boolean {
-        return inRange(m, r.windowStart, r.windowEnd)
-    }
+    fun minuteAllowed(r: Reminder, m: Int): Boolean =
+        r.mode == Mode.SET_TIMES || inRange(m, r.windowStart, r.windowEnd)
 
     fun minuteOfDay(t: Long): Int = Calendar.getInstance().run {
         timeInMillis = t
@@ -30,8 +29,7 @@ object Schedule {
         if (allowedAt(r, t)) return t
         val cal = Calendar.getInstance().apply { timeInMillis = t }
         val startMinute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+        midnight(cal)
         for (day in 0..8) {
             val from = if (day == 0) startMinute + 1 else 0
             val options = (from until 24 * 60).filter { minuteAllowed(r, it) }
@@ -44,8 +42,29 @@ object Schedule {
         return null
     }
 
-    /** A random time for the next pop-up: roughly one slot after [from], jittered, inside the window. */
+    private fun midnight(cal: Calendar) {
+        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+    }
+
+    /** The next of the day's set times strictly after [from]. */
+    fun nextSetTime(r: Reminder, from: Long): Long? {
+        if (r.setTimes.isEmpty()) return null
+        val cal = Calendar.getInstance().apply { timeInMillis = from }
+        midnight(cal)
+        for (day in 0..1) {
+            r.setTimes.sorted().forEach { m ->
+                val t = cal.timeInMillis + m * MINUTE
+                if (t > from) return t
+            }
+            cal.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        return null
+    }
+
+    /** When it pops next: the next set time, or a random moment roughly one slot after [from] inside the window. */
     fun nextDueAt(r: Reminder, from: Long = System.currentTimeMillis(), first: Boolean = false, rnd: Random = Random): Long? {
+        if (r.mode == Mode.SET_TIMES) return nextSetTime(r, from)
         val slot = slotMs(r)
         val gap = if (first) (slot * rnd.nextDouble(0.05, 1.0)).toLong()
         else (slot * rnd.nextDouble(0.6, 1.4)).toLong()
@@ -54,43 +73,35 @@ object Schedule {
 
     fun isDue(r: Reminder, now: Long = System.currentTimeMillis()): Boolean {
         val due = r.nextDueAt ?: return false
-        return !r.paused && !r.archived && r.text.isNotBlank() && due <= now && allowedAt(r, now)
+        return !r.archived && r.ready && due <= now && allowedAt(r, now)
     }
 
-    fun describe(r: Reminder): String {
-        val freq = when {
-            r.times == 1 && r.every == 1 -> "Once a ${r.unit.label}"
-            r.times == 1 -> "Once every ${r.every} ${r.unit.plural}"
-            r.every == 1 -> "${timesWord(r.times)} a ${r.unit.label}"
-            else -> "${timesWord(r.times)} every ${r.every} ${r.unit.plural}"
-        }
-        val window = if (r.windowStart == r.windowEnd) "any time" else "${hhmm(r.windowStart)}–${hhmm(r.windowEnd)}"
-        return "$freq · $window"
+    fun frequency(r: Reminder): String = when {
+        r.every == 1 -> "${r.times}× a ${r.unit.label}"
+        else -> "${r.times}× every ${r.every} ${r.unit.plural}"
     }
 
-    private fun timesWord(n: Int) = when (n) { 2 -> "Twice"; else -> "$n times" }
-
-    fun hhmm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
-
-    fun ago(t: Long?, now: Long = System.currentTimeMillis()): String {
-        if (t == null) return "Not shown yet"
-        val mins = (now - t) / MINUTE
-        return when {
-            mins < 1 -> "Shown just now"
-            mins < 60 -> "Shown $mins min ago"
-            mins < 24 * 60 -> "Shown ${mins / 60} h ago"
-            else -> "Shown ${mins / (24 * 60)} days ago"
-        }
+    /** e.g. "1× a week · 9:00 AM to 9:00 PM" or "Every day at 9:00 AM, 6:30 PM". */
+    fun describe(r: Reminder): String = if (r.mode == Mode.SET_TIMES) {
+        "Every day at " + r.setTimes.sorted().joinToString(", ") { clock(it) }
+    } else {
+        val window = if (r.windowStart == r.windowEnd) "any time" else "${clock(r.windowStart)} to ${clock(r.windowEnd)}"
+        "${frequency(r)} · $window"
     }
 
-    fun until(t: Long?, now: Long = System.currentTimeMillis()): String {
-        if (t == null) return ""
-        val mins = (t - now) / MINUTE
-        return when {
-            mins <= 0 -> "due now"
-            mins < 60 -> "next in ~$mins min"
-            mins < 24 * 60 -> "next in ~${mins / 60} h"
-            else -> "next in ~${mins / (24 * 60)} days"
-        }
+    /** "3 pops a day." / "1 pop every 2 weeks." */
+    fun summary(r: Reminder): String {
+        val pops = if (r.times == 1) "1 pop" else "${r.times} pops"
+        return if (r.every == 1) "$pops a ${r.unit.label}." else "$pops every ${r.every} ${r.unit.plural}."
+    }
+
+    fun clock(m: Int): String {
+        val h = (m / 60) % 24
+        return "%d:%02d %s".format(if (h % 12 == 0) 12 else h % 12, m % 60, if (h < 12) "AM" else "PM")
+    }
+
+    fun clockPadded(m: Int): String {
+        val h = (m / 60) % 24
+        return "%02d:%02d %s".format(if (h % 12 == 0) 12 else h % 12, m % 60, if (h < 12) "AM" else "PM")
     }
 }
