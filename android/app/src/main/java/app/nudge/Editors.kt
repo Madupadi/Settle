@@ -166,8 +166,6 @@ fun QuizEditor(initial: Reminder, isNew: Boolean, onClose: () -> Unit, onSaved: 
     var problem by remember { mutableStateOf<String?>(null) }
     val needsNew = r.questions.isEmpty() || materials.isNotEmpty() || r.text.trim() != initial.text.trim()
     val canGenerate = r.text.isNotBlank() || materials.isNotEmpty()
-    val ai by LocalAi.state.collectAsState()
-    LaunchedEffect(Unit) { LocalAi.refresh(context) }
 
     fun add(load: suspend () -> Material) {
         if (materials.size >= Quiz.MAX_ITEMS) return
@@ -257,12 +255,11 @@ fun QuizEditor(initial: Reminder, isNew: Boolean, onClose: () -> Unit, onSaved: 
             Gap()
             WhenItPops(r) { r = it }
             Gap()
-            if (needsNew && ai !is LocalAi.State.Ready) { ModelCard(ai); Gap() }
             problem?.let { Text(it, fontFamily = Sans, fontSize = 13.sp, color = Ink, fontWeight = FontWeight.SemiBold) }
             if (!needsNew) Text("${r.questions.size} question${if (r.questions.size == 1) "" else "s"} ready.", fontFamily = Sans, fontSize = 13.sp, color = Muted)
             Pill(
                 when {
-                    busy -> "Writing on your phone…"
+                    busy -> "Making your quiz…"
                     needsNew -> "Generate quiz"
                     else -> "Save quiz"
                 },
@@ -273,15 +270,17 @@ fun QuizEditor(initial: Reminder, isNew: Boolean, onClose: () -> Unit, onSaved: 
                         onSaved("Quiz saved.")
                     } else {
                         busy = true
-                        scope.launch {
+                        val app = context.applicationContext
+                        Quiz.making.value++
+                        Quiz.scope.launch {
                             runCatching {
-                                Quiz.generate(context, r.text.trim(), r.tag.trim(), (r.perPop * 4).coerceIn(4, 8), materials.toList())
-                            }.onSuccess { res ->
+                                Quiz.generate(r.text.trim(), r.tag.trim(), (r.perPop * 4).coerceIn(5, 15), materials.toList())
+                            }.also { Quiz.making.value-- }.onSuccess { res ->
                                 val out = r.copy(
                                     text = r.text.trim(), tag = r.tag.trim(), questions = res.questions, cursor = 0,
                                     title = if (r.tag.isBlank() && r.text.isBlank()) res.title else r.title,
                                 )
-                                Actions.save(context, out, scheduleChanged = isNew || scheduleKey(out) != scheduleKey(initial))
+                                Actions.save(app, out, scheduleChanged = isNew || scheduleKey(out) != scheduleKey(initial))
                                 busy = false
                                 onSaved("Quiz set. ${res.questions.size} question${if (res.questions.size == 1) "" else "s"} ready.")
                             }.onFailure {
@@ -292,9 +291,9 @@ fun QuizEditor(initial: Reminder, isNew: Boolean, onClose: () -> Unit, onSaved: 
                     }
                 },
                 Modifier.fillMaxWidth(), icon = if (needsNew && !busy) Icons.Outlined.AutoAwesome else null,
-                enabled = !busy && canGenerate && (!needsNew || ai is LocalAi.State.Ready),
+                enabled = !busy && (canGenerate || !needsNew),
             )
-            if (busy) Text("Nothing leaves your phone. This can take a minute or two.", fontFamily = Sans, fontSize = 12.5.sp, color = Muted)
+            if (busy) Text("Usually takes 10–30 seconds. You can close this; the quiz still lands in Coming up.", fontFamily = Sans, fontSize = 12.5.sp, color = Muted)
             CancelLink(onClose)
         }
     }
@@ -302,35 +301,3 @@ fun QuizEditor(initial: Reminder, isNew: Boolean, onClose: () -> Unit, onSaved: 
 
 @Suppress("unused")
 private fun decodeOk(bytes: ByteArray) = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) != null
-
-/** Status and download control for the on-device quiz model. */
-@Composable
-fun ModelCard(ai: LocalAi.State) {
-    val context = LocalContext.current
-    val gb = { b: Long -> "%.1f".format(b / 1e9) }
-    Column(
-        Modifier.fillMaxWidth().border(1.dp, Ink, RoundedCornerShape(14.dp)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Label("Quiz maker")
-        when (ai) {
-            LocalAi.State.Ready -> {
-                Body("The quiz maker is on this phone (${gb(LocalAi.SIZE)} GB). Quizzes are written offline.")
-                Pill("Remove to free space", { LocalAi.remove(context) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Delete, height = 40.dp, fontSize = 13.sp)
-            }
-            is LocalAi.State.Downloading -> {
-                val f = if (ai.total > 0) ai.done.toFloat() / ai.total else 0f
-                LinearProgressIndicator(progress = { f }, Modifier.fillMaxWidth().height(4.dp), color = Ink, trackColor = Hairline, drawStopIndicator = {})
-                Text("${(f * 100).toInt()}%  ·  ${gb(ai.done)} of ${gb(ai.total)} GB", fontFamily = Sans, fontSize = 12.5.sp, color = Muted)
-                Body("You can leave this screen. Your notes work in the meantime.")
-                Pill("Cancel download", { LocalAi.cancel(context) }, Modifier.fillMaxWidth(), height = 40.dp, fontSize = 13.sp)
-            }
-            else -> {
-                Body("Quizzes are written on this phone by Qwen3, an open model. It's a one-time ${gb(LocalAi.SIZE)} GB download (Wi-Fi recommended); after that no internet is needed.")
-                if (LocalAi.lowMemory(context)) Body("This phone has under 4 GB of memory, so making a quiz may be slow or fail.", color = Ink)
-                if (ai is LocalAi.State.Failed) Text(ai.message, fontFamily = Sans, fontSize = 13.sp, color = Ink, fontWeight = FontWeight.SemiBold)
-                Pill("Download (${gb(LocalAi.SIZE)} GB)", { LocalAi.download(context) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Download, height = 40.dp, fontSize = 13.sp, filled = true)
-            }
-        }
-    }
-}

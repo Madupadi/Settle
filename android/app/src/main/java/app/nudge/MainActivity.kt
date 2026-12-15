@@ -153,7 +153,8 @@ fun App() {
                 }
             }
         }
-        toast?.let { Toast(it, Modifier.align(Alignment.BottomCenter)) }
+        val making by Quiz.making.collectAsState()
+        (toast ?: if (making > 0 && sheet == null) "Making your quiz…" else null)?.let { Toast(it, Modifier.align(Alignment.BottomCenter)) }
     }
 
     when (val s = sheet) {
@@ -225,12 +226,6 @@ private fun SettingsScreen(tick: Int, onArchive: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text("Pop-ups", fontFamily = SerifTitle, fontSize = 16.sp, color = Ink)
         key(tick) { Permissions() }
-        Spacer(Modifier.height(8.dp))
-        Text("Quizzes", fontFamily = SerifTitle, fontSize = 16.sp, color = Ink)
-        val context = LocalContext.current
-        val ai by LocalAi.state.collectAsState()
-        LaunchedEffect(Unit) { LocalAi.refresh(context) }
-        ModelCard(ai)
     }
 }
 
